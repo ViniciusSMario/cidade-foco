@@ -6,6 +6,7 @@ import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigat
 import type { Administrador, Bairro, Cidade, ComId } from '@shared/tipos';
 import { Botao, CAMPO, Campo, Espera, Recado } from '@/componentes/basicos';
 import { Logo, Marca, NomeDaMarca } from '@/componentes/simbolos';
+import { Tela } from '@/componentes/Tela';
 import { GUARDA_NO_APARELHO, auth } from '@/firebase/conexao';
 import { col, useConsulta, useDocumento } from '@/firebase/dados';
 import { sairDoPainel } from '@/firebase/sessao';
@@ -40,7 +41,7 @@ export default function Admin() {
     if (GUARDA_NO_APARELHO) location.reload();
     else return onAuthStateChanged(auth, setUsuario);
   }, []);
-  if (usuario === undefined) return <Centro><Espera /></Centro>;
+  if (usuario === undefined) return <Tela><Espera /></Tela>;
   // Sessão anônima de morador não serve aqui
   if (!usuario || usuario.isAnonymous) return <Entrar />;
   return <ComAcesso usuario={usuario} />;
@@ -113,7 +114,7 @@ function ComAcesso({ usuario }: { usuario: User }) {
       ? query(col<Cidade>('cidades'))
       : query(col<Cidade>('cidades'), where('ativa', '==', true), where(documentId(), 'in', admin!.cidades.slice(0, 30)), limit(30)),
   );
-  if (carregando || (admin && cidades.carregando)) return <Centro><Espera /></Centro>;
+  if (carregando || (admin && cidades.carregando)) return <Tela><Espera /></Tela>;
   if (!admin)
     return (
       <Centro>

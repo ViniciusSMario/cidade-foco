@@ -78,7 +78,7 @@ export const Vazio = ({ titulo, children }: { titulo: string; children?: ReactNo
 );
 
 export const Espera = ({ texto = 'Carregando' }: { texto?: string }) => (
-  <p className="flex items-center gap-2 py-6 text-tinta-2" role="status">
+  <p className="flex items-center justify-center gap-2 py-6 text-tinta-2" role="status">
     <LoaderCircle className="size-5 animate-spin" aria-hidden="true" /> {texto}
   </p>
 );

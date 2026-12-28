@@ -4,7 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router'
 import type { Cidade } from '@shared/tipos';
 import { Avisador } from '@/componentes/Avisador';
 import { BotaoLink, Espera } from '@/componentes/basicos';
-import { Marca } from '@/componentes/simbolos';
+import { Tela } from '@/componentes/Tela';
 import { CIDADE_PADRAO } from '@/firebase/conexao';
 import { col, useConsulta } from '@/firebase/dados';
 import { Alertas } from '@/recursos/alertas/Alertas';
@@ -18,13 +18,6 @@ import { Casca } from './Casca';
 import { CidadeProvedor } from './CidadeProvedor';
 
 const Admin = lazy(() => import('@/recursos/admin/Admin'));
-
-const Tela = ({ children }: { children: React.ReactNode }) => (
-  <div className="mx-auto flex min-h-dvh max-w-md flex-col items-start justify-center gap-4 p-6">
-    <Marca tamanho={64} />
-    {children}
-  </div>
-);
 
 function Cidades() {
   const { dados, carregando } = useConsulta<Cidade>('cidades', () => query(col<Cidade>('cidades'), where('ativa', '==', true), limit(200)));
