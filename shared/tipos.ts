@@ -30,6 +30,18 @@ export interface Cidade {
   fotosExigemAprovacao: boolean;
   /** Quantos moradores precisam relatar antes de disparar as notificações. */
   relatosParaAvisar: number;
+  /** Público, na página de termos. Vazio ou ausente = a administração ainda não escolheu. */
+  emailContato?: string;
+}
+
+/** cidades/{c}/contatos/{id}: quem resolve o problema. O site só mostra o telefone: ele não avisa a companhia nem a prefeitura. */
+export interface Contato {
+  nome: string;
+  telefone: string;
+  /** Horário, WhatsApp e o que mais ajudar. Pode ficar vazio. */
+  sobre: string;
+  /** Aparece nos relatos destas categorias. */
+  categorias: CategoriaId[];
 }
 
 export interface Bairro {
@@ -37,6 +49,15 @@ export interface Bairro {
   centro: Ponto;
   tipo: 'urbano' | 'rural';
   ativo: boolean;
+}
+
+/** cidades/{c}/pedidosBairro/{slug do nome}: só o nome e a soma. Nada diz quem pediu. */
+export interface PedidoBairro {
+  nome: string;
+  pedidos: number;
+  ultimoEm: Instante;
+  /** Pedido que ninguém renova some sozinho nesta data (TTL). */
+  apagarEm: Instante;
 }
 
 export const STATUS = ['aberta', 'em_andamento', 'resolvida', 'encerrada'] as const;
@@ -296,6 +317,12 @@ export interface ConfirmarResposta {
   status: StatusOcorrencia;
   faltam: number;
 }
+
+export interface PedirBairroEntrada {
+  cidadeId: string;
+  nome: string;
+}
+export type PedirBairroResposta = { resultado: 'anotado' } | { resultado: 'existe'; bairroId: string };
 
 export interface DenunciarEntrada {
   cidadeId: string;

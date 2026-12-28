@@ -215,6 +215,12 @@
       "indexes": []
     },
     {
+      "collectionGroup": "pedidosBairro",
+      "fieldPath": "apagarEm",
+      "ttl": true,
+      "indexes": []
+    },
+    {
       "collectionGroup": "bloqueados",
       "fieldPath": "apagarEm",
       "ttl": true,

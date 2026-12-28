@@ -1,4 +1,4 @@
-import type { Bairro, Cidade } from '../../shared/tipos';
+import type { Bairro, Cidade, Contato } from '../../shared/tipos';
 
 /**
  * Fontes, em 28/12/2026:
@@ -8,6 +8,9 @@ import type { Bairro, Cidade } from '../../shared/tipos';
  *   Nada foi copiado do Google, cujos termos não permitem montar outro mapa com os dados dele.
  *
  * "Conjunto Habitacional" foi encurtado, para o bairro ficar na letra que o morador procura.
+ *
+ * - telefones: páginas da prefeitura (telefones úteis, ouvidoria, SAERP) e da CPFL. A cidade estuda conceder a água a uma
+ *   empresa: se mudar, troque no painel, em Bairros.
  *
  * Ainda sem posição confiável (poucas ruas no OpenStreetMap). Cadastre no painel, em Bairros:
  * Boa Vista do Leste, Chácara de Recreio Santa Lourdes, Chácara de Recreio Santa Marta, Chácara Lasmar, Chácara
@@ -30,6 +33,18 @@ export const cidade: Cidade = {
   fotosExigemAprovacao: true,
   relatosParaAvisar: 2,
 };
+
+export const contatos: Contato[] = [
+  { nome: 'SAERP, plantão', telefone: '(19) 3682-9370', sobre: 'Falta de água e vazamentos', categorias: ['agua'] },
+  { nome: 'CPFL Santa Cruz', telefone: '0800 772 2196', sobre: 'Falta de energia', categorias: ['energia'] },
+  {
+    nome: 'Ouvidoria da prefeitura',
+    telefone: '(19) 3682-7803',
+    sobre: 'Telefone e WhatsApp. Segunda a sexta, das 8h às 12h e das 13h às 17h',
+    categorias: ['buracos', 'terrenos', 'lixo'],
+  },
+  { nome: 'Planejamento, Obras e Serviços', telefone: '(19) 3682-7846', sobre: 'Setor da prefeitura', categorias: ['buracos'] },
+];
 
 const b = (nome: string, lat: number, lng: number, tipo: Bairro['tipo'] = 'urbano'): Bairro => ({
   nome,

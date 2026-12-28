@@ -10,6 +10,7 @@ import type {
   EventoHistorico,
   Inscricao,
   Ocorrencia,
+  PedidoBairro,
   Pergunta,
   ResumoBairro,
   VisitasDoDia,
@@ -25,6 +26,7 @@ const cidade = (c: string) => db.collection('cidades').doc(c);
 export const refs = {
   cidade: (c: string) => cidade(c) as unknown as Doc<Cidade>,
   bairro: (c: string, b: string) => cidade(c).collection('bairros').doc(b) as unknown as Doc<Bairro>,
+  pedidoBairro: (c: string, id: string) => cidade(c).collection('pedidosBairro').doc(id) as unknown as Doc<PedidoBairro>,
   resumo: (c: string, b: string) => cidade(c).collection('resumos').doc(b) as unknown as Doc<ResumoBairro>,
   ocorrencias: (c: string) => cidade(c).collection('ocorrencias') as unknown as Col<Ocorrencia>,
   ocorrencia: (c: string, o: string) => cidade(c).collection('ocorrencias').doc(o) as unknown as Doc<Ocorrencia>,

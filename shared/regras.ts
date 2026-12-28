@@ -73,6 +73,9 @@ export const DIAS_CHAVE_PERGUNTA = 7;
 /** Depois de fechada a ocorrência, a ligação com quem relatou é apagada nesse prazo. A de quem confirmou, contando do voto. */
 export const DIAS_GUARDAR_AUTORIA = 180;
 
+/** Pedido de bairro que ninguém renova some do painel depois deste prazo. */
+export const DIAS_PEDIDO_BAIRRO = 120;
+
 export const MAX_FOTOS = 3;
 /** O site já manda a foto em JPEG, com até LADO_FOTO de cada lado. O servidor não aceita mais que isso. */
 export const LADO_FOTO = 1600;
@@ -93,6 +96,7 @@ export const LIMITES_USO = {
   confirmar: { porPessoaHora: 40, porPessoaDia: 120, porRedeHora: 400 },
   denunciar: { porPessoaHora: 10, porPessoaDia: 20, porRedeHora: 60 },
   inscrever: { porPessoaHora: 30, porPessoaDia: 60, porRedeHora: 300 },
+  pedirBairro: { porPessoaHora: 5, porPessoaDia: 10, porRedeHora: 20, porRedeDia: 40 },
   // Quem só olha não tem sessão: aqui vale apenas o limite da rede, folgado porque o celular divide IP com muita gente
   visitar: { porPessoaHora: 0, porPessoaDia: 0, porRedeHora: 600 },
 } as const satisfies Record<string, LimiteDeUso>;

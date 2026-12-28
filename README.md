@@ -51,7 +51,7 @@ cidades/{cidade}/
   bairros/{id}          resumos/{bairro}           comunicados/{id}
   inscricoes/{uid}      bloqueados/{uid}           avisos/{id}       patrocinadores/{id}
   ocorrencias/{id}/     confirmacoes/{uid}         historico/{id}    privado/{autoria, votos}
-  visitas/{aaaa-mm-dd}
+  visitas/{aaaa-mm-dd}  contatos/{id}              pedidosBairro/{nome}
 ```
 
 ### Decisões que valem lembrar
@@ -71,6 +71,9 @@ cidades/{cidade}/
 - **Contadores usam incremento, sem travar a ocorrência**, para aguentar um bairro inteiro relatando no mesmo minuto.
 - **"Encerrada" não é "resolvida":** sem novos relatos (24 h em água e energia, 30 dias em lixo, 120 em buracos e terrenos), sai do mapa sem dizer que acabou.
 - **Marcadores nunca ficam um em cima do outro.** Quem está perto demais se afasta, com um traço até o ponto certo; o que ainda não couber vira um grupo, que abre ao tocar. A conta é refeita a cada zoom, em `src/recursos/mapa/espalhar.ts`.
+- **O site não avisa a companhia nem a prefeitura.** Por isso, cada relato aberto mostra o telefone de quem resolve. Eles e o e-mail dos termos de uso são de cada cidade e se editam no painel, em **Contatos**. O painel lembra enquanto faltar o e-mail.
+- **"Meu bairro não está na lista"** guarda só o nome e quantas vezes foi pedido, sem quem pediu. A administração cadastra ou descarta, e recebe no máximo um aviso por dia. Pedido que ninguém renova some em 120 dias.
+- **A lista de dados guardados está em um lugar só** (`src/recursos/sobre/Privacidade.tsx`), usada em Sobre e nos termos. Passou a guardar algo novo? Mude ali e a data em `Termos.tsx`.
 - **Losango é relato de morador; placa azul é informação oficial.** Não misturar.
 
 ### "Já voltou?": ninguém precisa conferir
@@ -123,7 +126,7 @@ npm run semear -- --projeto=ID-DO-PROJETO
 npm run admin:criar -- --projeto=ID-DO-PROJETO --email=voce@exemplo.com --nome="Seu nome"
 ```
 
-Antes de divulgar, confira um relato real, uma foto, a notificação no celular e a prévia do link no WhatsApp: essas integrações não existem nos emuladores ou se comportam diferente neles.
+No painel, em **Contatos**, ponha o e-mail público da cidade e ligue para cada telefone, para confirmar que atende. Antes de divulgar, confira também um relato real, uma foto, a notificação no celular e a prévia do link no WhatsApp: essas integrações não existem nos emuladores ou se comportam diferente neles.
 
 **Confira também o limite por rede**, que só existe de verdade depois de publicado. Abra o site em dois aparelhos, um no Wi-Fi e outro nos dados do celular. No Firestore, em `limites`, devem aparecer dois documentos diferentes que começam com `visitar_r_`. Se aparecer um só, não divulgue ainda: o endereço está sendo lido errado, e a cidade inteira dividiria o mesmo limite.
 

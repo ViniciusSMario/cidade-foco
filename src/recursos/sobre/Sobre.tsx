@@ -4,7 +4,9 @@ import { useCidade } from '@/app/CidadeProvedor';
 import { Botao } from '@/componentes/basicos';
 import { Logo, Losango } from '@/componentes/simbolos';
 import { LEMA } from '@shared/marca';
-import { DIAS_GUARDAR_AUTORIA } from '@shared/regras';
+import { Telefones, useContatos } from '@/componentes/Telefones';
+import { ListaPrivacidade } from './Privacidade';
+import { LINK, PAGINA_DE_TEXTO } from './estilo';
 
 interface PedidoInstalar extends Event {
   prompt: () => Promise<void>;
@@ -18,6 +20,7 @@ addEventListener('beforeinstallprompt', (e) => {
 
 export function Sobre() {
   const { cidade } = useCidade();
+  const contatos = useContatos(cidade.id);
   const [instalar, setInstalar] = useState(guardado);
   useEffect(() => {
     const f = () => setInstalar(guardado);
@@ -25,7 +28,7 @@ export function Sobre() {
     return () => removeEventListener('pode-instalar', f);
   }, []);
   return (
-    <div className="space-y-7 [&_h2]:text-lg [&_h2]:font-extrabold [&_p]:mt-1 [&_p]:text-tinta-2">
+    <div className={PAGINA_DE_TEXTO}>
       <header className="flex flex-col items-center text-center">
         <h1><Logo largura={168} /></h1>
         <p className="mt-4!">{LEMA}</p>
@@ -69,31 +72,27 @@ export function Sobre() {
       <section>
         <h2>Emergência</h2>
         <p>
-          Este site não aciona nenhum serviço. Fio caído, incêndio ou risco de vida: ligue 193 (Bombeiros) ou 199 (Defesa Civil).
+          Este site não aciona nenhum serviço. Fio caído, incêndio ou risco de vida: ligue <a href="tel:193" className={LINK}>193</a> (Bombeiros) ou{' '}
+          <a href="tel:199" className={LINK}>199</a> (Defesa Civil).
         </p>
       </section>
+      {contatos.length > 0 && (
+        <section>
+          <h2>Telefones de quem resolve</h2>
+          <p>Relatar aqui avisa os vizinhos, mas não abre chamado. Para pedir o conserto, ligue:</p>
+          <Telefones contatos={contatos} />
+        </section>
+      )}
       <section>
         <h2>Sua privacidade</h2>
-        <ul className="mt-1 list-disc space-y-1.5 pl-5 text-tinta-2 marker:text-tinta">
-          <li>Não pedimos nome, telefone nem endereço.</li>
-          <li>Falta de água e de energia aparecem só pelo bairro. A posição do seu aparelho não é enviada.</li>
-          <li>Contamos quantas vezes o site é aberto, só em números. Nada nessa conta diz quem abriu.</li>
-          <li>Buracos, terrenos e lixo têm o ponto arredondado para cerca de 10 metros.</li>
-          <li>As fotos perdem os dados escondidos, como a localização, antes de serem guardadas.</li>
-          <li>Telefones, e-mails, CPFs e números de casa são retirados do texto quando reconhecidos.</li>
-          <li>
-            Um código aleatório liga o relato ao seu aparelho, para evitar repetição e abuso. Só a administração vê o de quem
-            relatou. Tudo isso é apagado até {DIAS_GUARDAR_AUTORIA} dias depois de o problema ser fechado.
-          </li>
-          <li>
-            Votos da mesma internet contam juntos, para uma pessoa não se passar por várias. Para isso guardamos um código embaralhado,
-            que não mostra o endereço e é apagado depois que o relato fecha.
-          </li>
-        </ul>
+        <ListaPrivacidade />
+        <p className="mt-3!">
+          <Link to={`/${cidade.id}/termos`} className={LINK}>Termos de uso, privacidade e contato</Link>
+        </p>
       </section>
       <p className="!text-sm">
         Mapa e bairros: colaboradores do OpenStreetMap.{' '}
-        <Link to="/admin" className="font-bold text-tinta underline underline-offset-4">Acesso da administração</Link>
+        <Link to="/admin" className={LINK}>Acesso da administração</Link>
       </p>
     </div>
   );

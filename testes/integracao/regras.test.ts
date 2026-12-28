@@ -31,6 +31,7 @@ beforeAll(async () => {
       por('cidades/desligada', { ...cidade, ativa: false }),
       por('cidades/desligada/bairros/centro', bairro),
       por('cidades/desligada/resumos/centro', { totalAbertas: 1 }),
+      por('cidades/desligada/contatos/c1', { nome: 'x' }),
       por('cidades/desligada/ocorrencias/o1', { visivel: true, status: 'aberta', relatos: 1 }),
       por('cidades/desligada/ocorrencias/o1/historico/h1', { para: 'aberta' }),
       por('cidades/desligada/comunicados/c1', comunicado('geral')),
@@ -42,6 +43,7 @@ beforeAll(async () => {
       por(`${C}/ocorrencias/visivel/confirmacoes/ana`, { relatou: true }),
       por(`${C}/ocorrencias/oculta/historico/h1`, { para: 'aberta' }),
       por(`${C}/inscricoes/ana`, { token: 'x' }),
+      por(`${C}/pedidosBairro/fartura`, { nome: 'Fartura', pedidos: 2 }),
       por(`${C}/comunicados/rascunho`, { ...comunicado('geral'), publicado: false }),
       por(`${C}/patrocinadores/p1`, { nome: 'x' }),
       por('administradores/geral', { papel: 'geral', cidades: [] }),
@@ -74,7 +76,7 @@ describe('o que o público lê', () => {
   });
   it('cidade desligada e tudo o que há nela, não; a administração geral, sim', async () => {
     const d = 'cidades/desligada';
-    for (const c of [d, `${d}/bairros/centro`, `${d}/resumos/centro`, `${d}/ocorrencias/o1`, `${d}/ocorrencias/o1/historico/h1`, `${d}/comunicados/c1`]) {
+    for (const c of [d, `${d}/bairros/centro`, `${d}/resumos/centro`, `${d}/contatos/c1`, `${d}/ocorrencias/o1`, `${d}/ocorrencias/o1/historico/h1`, `${d}/comunicados/c1`]) {
       await assertFails(getDoc(doc(visitante(), c)));
       await assertSucceeds(getDoc(doc(adm('geral'), c)));
     }
@@ -88,6 +90,7 @@ describe('o que o público lê', () => {
       query(collection(v, 'categorias')),
       query(collection(v, `${C}/bairros`)),
       query(collection(v, `${C}/resumos`)),
+      query(collection(v, `${C}/contatos`)),
       query(collection(v, `${C}/ocorrencias`), where('visivel', '==', true)),
       query(collection(v, `${C}/ocorrencias/visivel/historico`)),
       query(collection(v, `${C}/comunicados`), where('publicado', '==', true)),
@@ -119,7 +122,7 @@ describe('o que o público lê', () => {
     await assertSucceeds(getDoc(doc(ana(), `${C}/inscricoes/ana`)));
   });
   it('rascunho, patrocinador, administradores e controle interno, não', async () => {
-    for (const c of [`${C}/comunicados/rascunho`, `${C}/patrocinadores/p1`, 'administradores/geral', 'sistema/sal', 'limites/x', 'perguntas/x', `${C}/visitas/2026-12-28`, 'administradores/daqui/aparelhos/a1'])
+    for (const c of [`${C}/comunicados/rascunho`, `${C}/patrocinadores/p1`, 'administradores/geral', 'sistema/sal', 'limites/x', 'perguntas/x', `${C}/visitas/2026-12-28`, `${C}/pedidosBairro/fartura`, 'administradores/daqui/aparelhos/a1'])
       await assertFails(getDoc(doc(ana(), c)));
   });
 });
@@ -127,7 +130,7 @@ describe('o que o público lê', () => {
 describe('o que o morador escreve direto no banco: nada', () => {
   it.each([
     `${C}/ocorrencias/nova`, `${C}/ocorrencias/visivel`, `${C}/ocorrencias/visivel/confirmacoes/ana`, `${C}/resumos/centro`,
-    `${C}/inscricoes/ana`, `${C}/comunicados/falso`, `${C}/bairros/novo`, 'administradores/ana', 'limites/x', C,
+    `${C}/inscricoes/ana`, `${C}/comunicados/falso`, `${C}/bairros/novo`, `${C}/pedidosBairro/novo`, 'administradores/ana', 'limites/x', C,
   ])('%s', (c) => assertFails(setDoc(doc(ana(), c), { visivel: true, papel: 'geral' })));
 });
 
@@ -150,6 +153,33 @@ describe('administração', () => {
     await assertSucceeds(setDoc(doc(adm('daqui'), `${C}/bairros/vila-nova`), { ...bairro, nome: 'Vila Nova' }));
     await assertFails(setDoc(doc(adm('daqui'), `${C}/bairros/ruim`), { ...bairro, extra: 1 }));
   });
+  it('pedidos de bairro: lê e descarta os da própria cidade, sem inventar nem mudar a conta', async () => {
+    const p = `${C}/pedidosBairro/fartura`;
+    await assertSucceeds(getDocs(collection(adm('daqui'), `${C}/pedidosBairro`)));
+    await assertFails(getDocs(collection(adm('outra'), `${C}/pedidosBairro`)));
+    await assertFails(getDocs(query(collection(visitante(), `${C}/pedidosBairro`), limit(10))));
+    await assertFails(updateDoc(doc(adm('geral'), p), { pedidos: 999 }));
+    await assertFails(deleteDoc(doc(adm('outra'), p)));
+    await assertFails(deleteDoc(doc(ana(), p)));
+    await assertSucceeds(deleteDoc(doc(adm('daqui'), p)));
+  });
+  it('telefones: todos leem; só a administração da cidade muda, no formato certo', async () => {
+    const c = { nome: 'Ouvidoria', telefone: '(19) 3682-7803', sobre: '', categorias: ['lixo'] };
+    const caminho = `${C}/contatos/ouvidoria`;
+    const d = doc(adm('daqui'), caminho);
+    await assertSucceeds(setDoc(d, c));
+    await assertSucceeds(setDoc(d, { ...c, categorias: [], sobre: 'Dias úteis' }));
+    await assertSucceeds(getDocs(query(collection(visitante(), `${C}/contatos`), limit(30))));
+    for (const ruim of [
+      { ...c, telefone: 'javascript:alert(1)' }, { ...c, telefone: '12' }, { ...c, nome: '' }, { ...c, sobre: 'x'.repeat(121) },
+      { ...c, categorias: ['barulho'] }, { ...c, categorias: 'lixo' }, { ...c, link: 'https://x' }, { nome: 'Sem telefone' },
+    ])
+      await assertFails(setDoc(d, ruim));
+    await assertFails(setDoc(doc(adm('outra'), caminho), c));
+    await assertFails(setDoc(doc(ana(), caminho), c));
+    await assertFails(deleteDoc(doc(ana(), caminho)));
+    await assertSucceeds(deleteDoc(d));
+  });
   it('de outra cidade: não entra nesta', async () => {
     await assertFails(getDoc(doc(adm('outra'), `${C}/ocorrencias/oculta`)));
     await assertFails(setDoc(doc(adm('outra'), `${C}/bairros/vila-nova`), bairro));
@@ -159,10 +189,14 @@ describe('administração', () => {
     await assertSucceeds(updateDoc(doc(adm('daqui'), C), { relatosParaAvisar: 3 }));
     await assertSucceeds(updateDoc(doc(adm('daqui'), C), { categorias: ['agua', 'lixo'] }));
     await assertFails(updateDoc(doc(adm('daqui'), C), { categorias: ['agua', 'barulho'] }));
+    for (const e of ['contato@cidade.online', '']) await assertSucceeds(updateDoc(doc(adm('daqui'), C), { emailContato: e }));
+    for (const e of ['contato', 'a@b.com?bcc=x@y.com', `${'x'.repeat(120)}@a.com`, 7, null]) await assertFails(updateDoc(doc(adm('daqui'), C), { emailContato: e }));
+    await assertFails(updateDoc(doc(adm('outra'), C), { emailContato: 'contato@cidade.online' }));
+    await assertFails(updateDoc(doc(ana(), C), { emailContato: 'contato@cidade.online' }));
     await assertFails(updateDoc(doc(adm('daqui'), C), { ativa: false }));
     await assertFails(updateDoc(doc(adm('daqui'), C), { nome: 'Outra' }));
     await assertFails(setDoc(doc(adm('daqui'), 'cidades/nova'), cidade));
-    await assertSucceeds(setDoc(doc(adm('geral'), 'cidades/nova'), cidade));
+    await assertSucceeds(setDoc(doc(adm('geral'), 'cidades/nova'), { ...cidade, emailContato: 'contato@cidade.online' }));
   });
   it('ninguém altera ocorrência, contagem ou equipe direto', async () => {
     await assertFails(updateDoc(doc(adm('geral'), `${C}/ocorrencias/visivel`), { relatos: 999 }));

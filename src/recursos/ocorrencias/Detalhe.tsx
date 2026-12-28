@@ -11,6 +11,7 @@ import { diaHora, haQuanto, useAgora } from '@/app/tempo';
 import { useAvisar } from '@/componentes/Avisador';
 import { Botao, BotaoLink, CAMPO, Espera, Recado, SeloStatus, Vazio } from '@/componentes/basicos';
 import { Losango } from '@/componentes/simbolos';
+import { Telefones, useContatos } from '@/componentes/Telefones';
 import { denunciarOcorrencia, mensagemErro } from '@/firebase/chamadas';
 import { urlFoto } from '@/firebase/conexao';
 import { col, useConsulta, useDocumento } from '@/firebase/dados';
@@ -123,6 +124,7 @@ function Conteudo({ o }: { o: ComId<Ocorrencia> }) {
       )}
 
       {ativa ? <Votar o={o} /> : <Fechada o={o} />}
+      {ativa && <QuemResolve o={o} />}
       <Compartilhar o={o} />
       <Historico o={o} />
       {ativa && <Denunciar o={o} />}
@@ -176,6 +178,18 @@ function Fechada({ o }: { o: ComId<Ocorrencia> }) {
         O problema voltou
       </BotaoLink>
     </div>
+  );
+}
+
+function QuemResolve({ o }: { o: ComId<Ocorrencia> }) {
+  const contatos = useContatos(o.cidadeId).filter((c) => c.categorias.includes(o.categoria));
+  if (!contatos.length) return null;
+  return (
+    <section className="mt-8">
+      <h2 className="text-lg font-extrabold">Avise também quem resolve</h2>
+      <p className="mt-1 text-tinta-2">O relato avisa os vizinhos, mas não abre chamado. Ligue para pedir o conserto:</p>
+      <Telefones contatos={contatos} />
+    </section>
   );
 }
 

@@ -64,6 +64,25 @@ export function limparDescricao(bruto: string, opcoes: { ocultarNumeroDaCasa: bo
   return t.slice(0, MAX_DESCRICAO).trim();
 }
 
+export const MAX_NOME_BAIRRO = 60;
+
+/** Nome de bairro escrito por um morador. Vazio = não serve: curto demais, sem letras ou com endereço ou telefone junto. */
+export function limparNomeBairro(bruto: string): string {
+  const t = limparDescricao(bruto, { ocultarNumeroDaCasa: true }).replace(/\s+/g, ' ').slice(0, MAX_NOME_BAIRRO).trim();
+  return t.includes(OCULTO) || !/\p{L}{2}/u.test(t) || gerarSlug(t).length < 3 ? '' : t;
+}
+
+/** Só os caracteres comuns: o e-mail vira um link, e um "?" no meio mudaria o que o link faz. As regras do banco usam o mesmo. */
+export const emailValido = (e: string) => e.length <= 120 && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(e);
+
+/** Endereço que faz o celular ligar. null = não parece telefone brasileiro (falta o DDD, sobra número). */
+export function linkTelefone(telefone: string): string | null {
+  const n = telefone.replace(/\D/g, '');
+  // 193, 10315, 4003-0000 e 0800 são discados como estão
+  if (/^(?:1\d{2,4}|[34]00\d{5}|0[38]00\d{6,7})$/.test(n)) return `tel:${n}`;
+  return /^[1-9][1-9]\d{8,9}$/.test(n) ? `tel:+55${n}` : null;
+}
+
 export function tituloOcorrencia(o: Pick<Ocorrencia, 'categoria'>): string {
   return CATEGORIAS[o.categoria].problema;
 }

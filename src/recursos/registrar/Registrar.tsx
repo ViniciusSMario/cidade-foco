@@ -1,6 +1,6 @@
 import { Camera, LocateFixed, MapPin, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
   CATEGORIAS,
   GRAVIDADES,
@@ -24,6 +24,7 @@ import { Losango } from '@/componentes/simbolos';
 import { confirmarOcorrencia, enviarFoto, mensagemErro, registrarOcorrencia } from '@/firebase/chamadas';
 import { useControleMapa } from '../mapa/controle';
 import { pegarPosicao } from '../mapa/posicao';
+import { BairroQueFalta } from './BairroQueFalta';
 import { emBase64, reduzir } from './fotos';
 
 interface FotoLocal {
@@ -293,6 +294,7 @@ export function Registrar() {
                 <LocateFixed className="size-5" aria-hidden="true" /> Achar meu bairro
               </Botao>
             )}
+            <BairroQueFalta aoEscolher={escolherBairro} />
           </div>
 
           {!ehLocal && bairroId && <SituacaoDoBairro oc={jaAberta} voltou={tipo === 'voltou'} />}
@@ -406,6 +408,11 @@ export function Registrar() {
               <BotaoLink to={`/${cidade.id}`} tom="discreto">Cancelar</BotaoLink>
             </div>
           )}
+          {/* Em outra aba, para não perder o que já foi preenchido */}
+          <p className="-mt-3 text-sm text-tinta-2">
+            Ao enviar, você concorda com os{' '}
+            <Link to={`/${cidade.id}/termos`} target="_blank" className="font-bold text-tinta underline underline-offset-4">termos de uso</Link>.
+          </p>
         </div>
       )}
       {!cat && erro && <div className="mt-4"><Recado tom="erro">{erro}</Recado></div>}

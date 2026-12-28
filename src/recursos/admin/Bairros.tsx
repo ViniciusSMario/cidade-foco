@@ -3,7 +3,7 @@ import { MAX_AVISOS_HORA } from '@shared/regras';
 import { useState } from 'react';
 import { CATEGORIAS, CATEGORIAS_IDS } from '@shared/categorias';
 import { gerarSlug } from '@shared/texto';
-import type { Bairro, Cidade, ComId } from '@shared/tipos';
+import type { Bairro, Cidade, ComId, PedidoBairro } from '@shared/tipos';
 import { procurar } from '@/app/busca';
 import { useAvisar } from '@/componentes/Avisador';
 import { Botao, CAMPO, Campo, Recado } from '@/componentes/basicos';
@@ -11,6 +11,7 @@ import { mensagemErro } from '@/firebase/chamadas';
 import { documento } from '@/firebase/dados';
 import { useCidadeAdmin } from './Admin';
 import { MapaPonto } from './MapaPonto';
+import { PedidosBairro, apagarPedido } from './PedidosBairro';
 import { Janela, Titulo } from './pecas';
 
 const PRIMEIROS = 20;
@@ -18,6 +19,12 @@ const PRIMEIROS = 20;
 export function Bairros() {
   const { cidade, bairros } = useCidadeAdmin();
   const [editando, setEditando] = useState<ComId<Bairro> | 'novo' | null>(null);
+  /** Pedido de morador que está sendo cadastrado: some da fila quando o bairro for salvo. */
+  const [pedido, setPedido] = useState<ComId<PedidoBairro> | null>(null);
+  const abrir = (b: ComId<Bairro> | 'novo' | null, p: ComId<PedidoBairro> | null = null) => {
+    setEditando(b);
+    setPedido(p);
+  };
   const [busca, setBusca] = useState('');
   const [tudo, setTudo] = useState(false);
   const achados = procurar(bairros, busca);
@@ -26,17 +33,19 @@ export function Bairros() {
     <>
       <Titulo
         sobre="Falta de água e de energia aparecem no centro do bairro. Bairro desligado some das listas, mas os relatos antigos continuam."
-        acao={<Botao tom="principal" onClick={() => setEditando('novo')}>Novo bairro</Botao>}
+        acao={<Botao tom="principal" onClick={() => abrir('novo')}>Novo bairro</Botao>}
       >
         Bairros e ajustes
       </Titulo>
+      {/* Se o nome é de um bairro desligado, abre o próprio, para religar */}
+      <PedidosBairro cidadeId={cidade.id} aoCadastrar={(p) => abrir(bairros.find((b) => b.id === p.id) ?? 'novo', p)} />
       {bairros.length > PRIMEIROS && (
         <input type="search" aria-label="Procurar bairro" placeholder={`Procurar entre ${bairros.length} bairros`} autoComplete="off" value={busca} onChange={(e) => setBusca(e.target.value)} className={`${CAMPO} mb-3 sm:max-w-sm`} />
       )}
       <ul className="grid gap-x-8 border-t border-linha sm:grid-cols-2">
         {visiveis.map((b) => (
           <li key={b.id} className="border-b border-linha">
-            <button type="button" onClick={() => setEditando(b)} className="flex w-full items-center justify-between gap-3 px-1 py-2.5 text-left hover:bg-fundo">
+            <button type="button" onClick={() => abrir(b)} className="flex w-full items-center justify-between gap-3 px-1 py-2.5 text-left hover:bg-fundo">
               <span className={`font-bold ${b.ativo ? '' : 'text-tinta-3 line-through'}`}>{b.nome}</span>
               <span className="shrink-0 text-sm text-tinta-2">{b.ativo ? (b.tipo === 'rural' ? 'Zona rural' : '') : 'Desligado'}</span>
             </button>
@@ -48,17 +57,17 @@ export function Bairros() {
         <Botao className="mt-3 w-full sm:w-auto" onClick={() => setTudo(true)}>Mostrar todos os bairros ({bairros.length})</Botao>
       )}
       <Ajustes key={cidade.id} />
-      <Janela aberta={editando !== null} aoFechar={() => setEditando(null)} titulo={editando === 'novo' ? 'Novo bairro' : 'Editar bairro'}>
-        {editando && <Formulario atual={editando === 'novo' ? null : editando} aoSair={() => setEditando(null)} />}
+      <Janela aberta={editando !== null} aoFechar={() => abrir(null)} titulo={editando === 'novo' ? 'Novo bairro' : 'Editar bairro'}>
+        {editando && <Formulario atual={editando === 'novo' ? null : editando} pedido={pedido} aoSair={() => abrir(null)} />}
       </Janela>
     </>
   );
 }
 
-function Formulario({ atual, aoSair }: { atual: ComId<Bairro> | null; aoSair: () => void }) {
+function Formulario({ atual, pedido, aoSair }: { atual: ComId<Bairro> | null; pedido: ComId<PedidoBairro> | null; aoSair: () => void }) {
   const { cidade, bairros } = useCidadeAdmin();
   const avisar = useAvisar();
-  const [nome, setNome] = useState(atual?.nome ?? '');
+  const [nome, setNome] = useState(atual?.nome ?? pedido?.nome ?? '');
   const [centro, setCentro] = useState(atual?.centro ?? cidade.centro);
   const [tipo, setTipo] = useState<Bairro['tipo']>(atual?.tipo ?? 'urbano');
   const [ativo, setAtivo] = useState(atual?.ativo ?? true);
@@ -78,6 +87,8 @@ function Formulario({ atual, aoSair }: { atual: ComId<Bairro> | null; aoSair: ()
         setOcupado(true);
         try {
           await setDoc(documento<Bairro>('cidades', cidade.id, 'bairros', id), { nome: limpo, centro: ponto, tipo, ativo });
+          // O bairro já está salvo: se isto falhar, o pedido só continua na fila
+          if (pedido) await apagarPedido(cidade.id, pedido.id).catch(() => undefined);
           avisar('Bairro salvo.');
           aoSair();
         } catch (x) {

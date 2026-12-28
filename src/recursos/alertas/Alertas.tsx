@@ -12,6 +12,7 @@ import { USAR_EMULADOR } from '@/firebase/conexao';
 import { useDocumento } from '@/firebase/dados';
 import { useUsuario } from '@/firebase/sessao';
 import { ListaOcorrencias } from '../ocorrencias/Lista';
+import { BairroQueFalta } from '../registrar/BairroQueFalta';
 
 const MARCAVEL =
   'flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-tinta-3 px-3 py-1.5 leading-tight font-semibold hover:bg-fundo has-checked:border-tinta has-checked:bg-amarelo/25 has-checked:ring-2 has-checked:ring-tinta has-focus-visible:outline-3 has-focus-visible:outline-tinta';
@@ -182,6 +183,9 @@ function EscolhaBairros(p: { bairros: ComId<Bairro>[]; escolhidos: string[]; aoA
       )}
       <div className="flex flex-wrap gap-2">{visiveis.map((b) => opcao(b, false))}</div>
       <p aria-live="polite" className="mt-2 text-tinta-2">{texto.trim() && !livres.length ? 'Nenhum bairro com esse nome.' : ''}</p>
+      {texto.trim() && !livres.length && (
+        <BairroQueFalta nomeInicial={texto} aoEscolher={(id) => { if (!p.escolhidos.includes(id)) p.aoAlternar(id); setTexto(''); }} />
+      )}
       {visiveis.length < livres.length && (
         <Botao className="w-full" onClick={() => setTudo(true)}>Mostrar todos os bairros ({p.bairros.length})</Botao>
       )}

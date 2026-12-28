@@ -4,7 +4,7 @@ import { gerarSlug } from '../shared/texto';
 import * as saoJose from './cidades/sao-jose-do-rio-pardo';
 import { conectar } from './conexao';
 
-/** Cria categorias, cidade e bairros. Só cria o que falta: nunca passa por cima de ajuste feito no painel. */
+/** Cria categorias, cidade, bairros e telefones. Só cria o que falta: nunca passa por cima de ajuste feito no painel. */
 const { projeto } = conectar();
 const db = getFirestore();
 
@@ -25,5 +25,8 @@ for (const c of LISTA_CATEGORIAS)
 for (const c of cidades) {
   criados += await criarSeFaltar(`cidades/${c.id}`, c.cidade);
   for (const b of c.bairros) criados += await criarSeFaltar(`cidades/${c.id}/bairros/${gerarSlug(b.nome)}`, b);
+  // Telefone se apaga no painel: com algum já cadastrado, o que falta foi retirado de propósito
+  if ((await db.collection(`cidades/${c.id}/contatos`).limit(1).get()).empty)
+    for (const t of c.contatos) criados += await criarSeFaltar(`cidades/${c.id}/contatos/${gerarSlug(t.nome)}`, t);
 }
 console.log(`Dados iniciais em ${projeto}: ${criados} documento(s) criado(s).`);

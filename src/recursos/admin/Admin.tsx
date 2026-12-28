@@ -13,10 +13,12 @@ import { sairDoPainel } from '@/firebase/sessao';
 import { Bairros } from './Bairros';
 import { Cidades } from './Cidades';
 import { ComunicadosAdmin } from './ComunicadosAdmin';
+import { Contatos } from './Contatos';
 import { Equipe } from './Equipe';
 import { Estatisticas } from './Estatisticas';
 import { FotosPendentes } from './FotosPendentes';
 import { Ocorrencias } from './Ocorrencias';
+import { usePedidosBairro } from './PedidosBairro';
 import { RelatoChegando } from './RelatosNovos';
 
 interface ContextoAdmin {
@@ -136,6 +138,7 @@ function ComAcesso({ usuario }: { usuario: User }) {
             <Route path="fotos" element={<FotosPendentes />} />
             <Route path="comunicados" element={<ComunicadosAdmin />} />
             <Route path="bairros" element={<Bairros />} />
+            <Route path="contatos" element={<Contatos />} />
             <Route path="estatisticas" element={<Estatisticas />} />
           </Route>
         </Route>
@@ -147,6 +150,7 @@ function ComAcesso({ usuario }: { usuario: User }) {
 
 function RotaCidadeAdmin() {
   const { cidade: id = '' } = useParams();
+  const { pathname } = useLocation();
   const { cidades } = useAdmin();
   const cidade = cidades.find((c) => c.id === id);
   const bairros = useConsulta<Bairro>(cidade ? `admin/${id}/bairros` : null, () => query(col<Bairro>('cidades', id, 'bairros')));
@@ -156,6 +160,14 @@ function RotaCidadeAdmin() {
   return (
     <CidadeCtx value={{ cidade, bairros: ordenados }}>
       <RelatoChegando key={cidade.id} cidadeId={cidade.id} />
+      {!cidade.emailContato && !pathname.endsWith('/contatos') && (
+        <div className="mb-5">
+          <Recado>
+            Falta o e-mail de contato, que aparece nos termos de uso.{' '}
+            <Link to={`/admin/${cidade.id}/contatos`} className="font-bold text-tinta underline underline-offset-4">Colocar agora</Link>
+          </Recado>
+        </div>
+      )}
       <Outlet />
     </CidadeCtx>
   );
@@ -166,6 +178,7 @@ function Moldura() {
   const navegar = useNavigate();
   const { cidade } = useParams();
   const atual = cidade ?? cidades[0]?.id;
+  const pedidos = usePedidosBairro(atual).length;
   const { pathname } = useLocation();
   const refAbas = useRef<HTMLElement>(null);
   // No celular as abas rolam para o lado: a aberta fica sempre à vista
@@ -219,7 +232,15 @@ function Moldura() {
               <NavLink to={`/admin/${atual}/fotos`} className={item}>Fotos</NavLink>
               <NavLink to={`/admin/${atual}/comunicados`} className={item}>Comunicados</NavLink>
               <NavLink to={`/admin/${atual}/estatisticas`} className={item}>Estatísticas</NavLink>
-              <NavLink to={`/admin/${atual}/bairros`} className={item}>Bairros</NavLink>
+              <NavLink to={`/admin/${atual}/bairros`} className={item}>
+                Bairros
+                {pedidos > 0 && (
+                  <span className="ml-2 grid h-6 min-w-6 place-items-center rounded-full bg-white px-1.5 pt-0.5 text-sm leading-none text-tinta">
+                    {pedidos}<span className="sr-only"> pedidos de moradores</span>
+                  </span>
+                )}
+              </NavLink>
+              <NavLink to={`/admin/${atual}/contatos`} className={item}>Contatos</NavLink>
             </>
           )}
           {admin.papel === 'geral' && (

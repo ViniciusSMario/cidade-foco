@@ -9,6 +9,8 @@ import type {
   FotoResposta,
   InscricaoEntrada,
   ModerarEntrada,
+  PedirBairroEntrada,
+  PedirBairroResposta,
   RegistrarEntrada,
   RegistrarResposta,
 } from '@shared/tipos';
@@ -38,6 +40,7 @@ export async function confirmarOcorrencia(e: ConfirmarEntrada): Promise<Confirma
   return r;
 }
 export const denunciarOcorrencia = criar<DenunciarEntrada, { recebida: true }>('denunciarOcorrencia');
+export const pedirBairro = criar<PedirBairroEntrada, PedirBairroResposta>('pedirBairro');
 export const salvarInscricao = criar<InscricaoEntrada, { topicos: number }>('salvarInscricao');
 export const cancelarInscricao = criar<{ cidadeId: string }, { cancelada: true }>('cancelarInscricao');
 export const moderarOcorrencia = criar<ModerarEntrada, { ok: true }>('moderarOcorrencia');

@@ -68,9 +68,13 @@ service cloud.firestore {
       function aberta() {
         return get(/databases/$(database)/documents/cidades/$(cidadeId)).data.ativa == true;
       }
+      function emailOuVazio(e) {
+        return e == '' || (texto(e, 6, 120) && e.matches('^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+[.][A-Za-z]{2,}$'));
+      }
       function cidadeValida(c) {
         return c.keys().hasOnly(['nome', 'uf', 'codigoIbge', 'centro', 'zoom', 'limites', 'categorias',
-                                 'ativa', 'fotosExigemAprovacao', 'relatosParaAvisar'])
+                                 'ativa', 'fotosExigemAprovacao', 'relatosParaAvisar', 'emailContato'])
+          && emailOuVazio(c.get('emailContato', ''))
           && texto(c.nome, 2, 80)
           && c.uf.matches('^[A-Z]{2}$')
           && c.codigoIbge.matches('^[0-9]{7}$')
@@ -92,7 +96,7 @@ service cloud.firestore {
         && (ehGeral()
             || (ehAdminDa(cidadeId)
                 && request.resource.data.diff(resource.data).affectedKeys()
-                     .hasOnly(['centro', 'zoom', 'categorias', 'fotosExigemAprovacao', 'relatosParaAvisar'])));
+                     .hasOnly(['centro', 'zoom', 'categorias', 'fotosExigemAprovacao', 'relatosParaAvisar', 'emailContato'])));
       allow delete: if false;
 
       match /bairros/{bairroId} {
@@ -106,6 +110,26 @@ service cloud.firestore {
         allow create, update: if ehAdminDa(cidadeId) && bairroId.matches('^[a-z0-9-]{2,60}$')
           && bairroValido(request.resource.data);
         allow delete: if false; // desativar, para não quebrar ocorrências antigas
+      }
+
+      // Telefones de quem resolve
+      match /contatos/{id} {
+        allow get: if aberta() || ehAdminDa(cidadeId);
+        allow list: if (pagina() && aberta()) || ehAdminDa(cidadeId);
+        allow create, update: if ehAdminDa(cidadeId)
+          && request.resource.data.keys().hasOnly(['nome', 'telefone', 'sobre', 'categorias'])
+          && texto(request.resource.data.nome, 2, 60)
+          && request.resource.data.telefone.matches('^[0-9() -]{3,20}$')
+          && texto(request.resource.data.sobre, 0, 120)
+          && request.resource.data.categorias is list
+          && request.resource.data.categorias.hasOnly(['agua', 'energia', 'buracos', 'terrenos', 'lixo']);
+        allow delete: if ehAdminDa(cidadeId);
+      }
+
+      // Bairros que os moradores pediram: a administração cadastra ou descarta
+      match /pedidosBairro/{id} {
+        allow read, delete: if ehAdminDa(cidadeId);
+        allow create, update: if false;
       }
 
       match /resumos/{bairroId} {

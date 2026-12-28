@@ -4,6 +4,7 @@ export { enviarFoto } from './chamadas/foto';
 export { responderPergunta } from './chamadas/responder';
 export { cancelarInscricao, salvarInscricao } from './chamadas/inscrever';
 export { lerFotoPendente, moderarOcorrencia } from './chamadas/moderar';
+export { pedirBairro } from './chamadas/bairro';
 export { contarVisita } from './chamadas/visitar';
 export { definirAdministrador, definirAparelhoAdmin, removerAdministrador } from './chamadas/equipe';
 export { aoEscreverOcorrencia } from './gatilhos/ocorrencia';

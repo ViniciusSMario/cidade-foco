@@ -14,6 +14,7 @@ import { ControleMapa } from '@/recursos/mapa/controle';
 import { Detalhe } from '@/recursos/ocorrencias/Detalhe';
 import { Registrar } from '@/recursos/registrar/Registrar';
 import { Sobre } from '@/recursos/sobre/Sobre';
+import { Termos } from '@/recursos/sobre/Termos';
 import { Casca } from './Casca';
 import { CidadeProvedor } from './CidadeProvedor';
 
@@ -80,6 +81,7 @@ export function App() {
             <Route path="comunicados" element={<Comunicados />} />
             <Route path="alertas" element={<Alertas />} />
             <Route path="sobre" element={<Sobre />} />
+            <Route path="termos" element={<Termos />} />
             <Route path="*" element={<Navigate to=".." replace />} />
           </Route>
         </Routes>
