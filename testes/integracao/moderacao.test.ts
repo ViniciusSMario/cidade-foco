@@ -61,7 +61,7 @@ describe('fotos', () => {
 
     await admin.moderar(id, { tipo: 'foto', caminho, aprovar: true });
     expect(await ler(C, id)).toMatchObject({ fotos: [{ caminho, largura: 1400 }], fotosPendentes: 0 });
-    expect(await abrir(ana, caminho)).toEqual({ status: 200, cache: 'public, max-age=3600', tipo: 'image/jpeg' });
+    expect(await abrir(ana, caminho)).toEqual({ status: 200, cache: 'private, max-age=3600', tipo: 'image/jpeg' });
     await expect(admin.moderar(id, { tipo: 'foto', caminho, aprovar: false })).rejects.toEqual(erro('nao-encontrado'));
     expect(existe(caminho)).toBe(true);
   });

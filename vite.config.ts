@@ -1,42 +1,49 @@
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { VitePWA } from 'vite-plugin-pwa';
-import { defineConfig } from 'vite';
+import { build } from 'esbuild';
+import { defineConfig, type Plugin } from 'vite';
 
 const pasta = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const alias = { '@shared': pasta('./shared'), '@': pasta('./src') };
+
+/**
+ * Monta o service worker (src/sw.ts) com a lista do que o aparelho guarda para abrir sem internet. O painel fica de fora:
+ * morador não precisa dele. Arquivo de assets/ já tem o código no nome; os outros levam o resumo do conteúdo.
+ */
+function semInternet(): Plugin {
+  let destino = '';
+  return {
+    name: 'sem-internet',
+    apply: 'build',
+    configResolved: (c) => void (destino = c.build.outDir),
+    async writeBundle() {
+      const guardar = readdirSync(destino, { recursive: true, encoding: 'utf8' })
+        .map((nome) => nome.replaceAll('\\', '/'))
+        .filter((nome) => /^(index\.html|manifest\.webmanifest|assets\/(?!Admin).+\.(js|css|woff2)|icones\/(.+\.svg|icone-(?!180).+\.png))$/.test(nome))
+        .sort()
+        .map((url) => ({ url, revision: url.startsWith('assets/') ? null : createHash('md5').update(readFileSync(join(destino, url))).digest('hex') }));
+      await build({
+        entryPoints: [pasta('./src/sw.ts')],
+        outfile: join(destino, 'sw.js'),
+        bundle: true,
+        minify: true,
+        target: 'es2022',
+        alias: { '@shared': alias['@shared'] },
+        define: { 'self.__WB_MANIFEST': JSON.stringify(guardar), 'process.env.NODE_ENV': '"production"' },
+      });
+    },
+  };
+}
 
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    VitePWA({
-      strategies: 'injectManifest',
-      srcDir: 'src',
-      filename: 'sw.ts',
-      registerType: 'autoUpdate',
-      injectRegister: false,
-      injectManifest: { globPatterns: ['**/*.{js,css,html,woff2}', 'icones/*.svg'], globIgnores: ['**/Admin*'] },
-      devOptions: { enabled: false },
-      manifest: {
-        name: 'Cidade InFoco',
-        short_name: 'Cidade InFoco',
-        description: 'Sua cidade, seus relatos, problemas à vista.',
-        lang: 'pt-BR',
-        start_url: '/',
-        scope: '/',
-        display: 'standalone',
-        background_color: '#FFFFFF',
-        theme_color: '#142348',
-        categories: ['utilities', 'navigation'],
-        icons: [
-          { src: '/icones/icone-192.png', sizes: '192x192', type: 'image/png' },
-          { src: '/icones/icone-512.png', sizes: '512x512', type: 'image/png' },
-          { src: '/icones/icone-mascara-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-        ],
-      },
-    }),
+    semInternet(),
   ],
   resolve: { alias },
   server: {

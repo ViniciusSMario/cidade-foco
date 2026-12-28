@@ -236,7 +236,8 @@ export function criarApp(p: { pastaSite: string; pronto: () => boolean }) {
     }
     if (!f) throw new Erro('nao-encontrado', 'Foto não encontrada.');
     // Curto, para uma foto tirada do ar não continuar abrindo por muito tempo
-    res.set('Cache-Control', f.publico ? 'public, max-age=3600' : 'private, no-store').type('image/jpeg');
+    // private: só o aparelho guarda. A rede da hospedagem manteria no ar, por até uma hora, uma foto já apagada
+    res.set('Cache-Control', f.publico ? 'private, max-age=3600' : 'private, no-store').type('image/jpeg');
     res.sendFile(arquivoDaFoto(caminho), { dotfiles: 'allow', cacheControl: false, lastModified: false }, (e) => {
       if (e && !res.headersSent) res.status(404).set('Cache-Control', 'no-store').json({ codigo: 'nao-encontrado', mensagem: 'Foto não encontrada.' });
     });
