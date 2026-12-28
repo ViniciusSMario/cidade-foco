@@ -26,7 +26,7 @@ export function Sobre() {
   }, []);
   return (
     <div className="space-y-7 [&_h2]:text-lg [&_h2]:font-extrabold [&_p]:mt-1 [&_p]:text-tinta-2">
-      <header>
+      <header className="flex flex-col items-center text-center">
         <h1><Logo largura={168} /></h1>
         <p className="mt-4!">{LEMA}</p>
       </header>
