@@ -12,7 +12,10 @@ void self.skipWaiting();
 clientsClaim();
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/(api|cartao|fotos)\//] }));
+const inicio = createHandlerBoundToURL('/index.html');
+// O painel vem do servidor, porque a página dele declara outro atalho para a tela de início. Sem internet, vale a guardada.
+registerRoute(new NavigationRoute((o) => fetch(o.request).catch(() => inicio(o)), { allowlist: [/^\/admin(\/|$)/] }));
+registerRoute(new NavigationRoute(inicio, { denylist: [/^\/(api|cartao|fotos)\//] }));
 // O mapa da cidade, e só ele, fica guardado para abrir sem internet. Nada do painel nem do que a pessoa respondeu.
 registerRoute(
   ({ url }) => /^\/api\/cidades\/[^/]+\/mapa$/.test(url.pathname),

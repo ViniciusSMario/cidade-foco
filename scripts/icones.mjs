@@ -18,6 +18,9 @@ const normal = svg(cartela + simboloCompleto('b'), '0 -7 1202 1202');
 const apple = svg(cheio + simboloCompleto('c'), '-99 -106 1400 1400');
 // O Android recorta em círculo: o símbolo inteiro fica dentro dos 80% do meio
 const mascara = svg(cheio + simboloCompleto('d'), '-224 -231 1650 1650');
+// Painel: fundo marinho, para não confundir com o ícone do site na tela do celular
+const noPainel = (caixa) => svg(cheio.replace('#FFFFFF', CORES.marinho) + simboloSimples('g', CORES.branco), caixa);
+const painel = noPainel('-99 -106 1400 1400');
 // Selo da notificação: o Android só usa a silhueta
 const selo = svg(`<path d="${PINO}${FURO}" fill="#FFFFFF" fill-rule="evenodd"/>`, '452 470 298 298');
 
@@ -34,6 +37,10 @@ writeFileSync(`${saida}icone-192.png`, png(normal, 192));
 writeFileSync(`${saida}icone-512.png`, png(normal, 512));
 writeFileSync(`${saida}icone-mascara-512.png`, png(mascara, 512));
 writeFileSync(`${saida}icone-180.png`, png(apple, 180));
+writeFileSync(`${saida}painel-180.png`, png(painel, 180));
+writeFileSync(`${saida}painel-192.png`, png(painel, 192));
+writeFileSync(`${saida}painel-512.png`, png(painel, 512));
+writeFileSync(`${saida}painel-mascara-512.png`, png(noPainel('-224 -231 1650 1650'), 512));
 writeFileSync(`${saida}selo-96.png`, png(selo, 96));
 writeFileSync(
   `${saida}previa.png`,

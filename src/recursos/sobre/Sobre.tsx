@@ -91,7 +91,7 @@ export function Sobre() {
       </section>
       <p className="!text-sm">
         Mapa e bairros: colaboradores do OpenStreetMap.{' '}
-        <Link to="/admin" className={LINK}>Acesso da administração</Link>
+        <Link to="/admin" reloadDocument className={LINK}>Acesso da administração</Link>
       </p>
     </div>
   );

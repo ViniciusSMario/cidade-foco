@@ -220,7 +220,15 @@ describe('entrega do site', () => {
     expect(inicio.h.get('content-security-policy')).toContain("frame-ancestors 'none'");
     expect(inicio.h.get('x-content-type-options')).toBe('nosniff');
     expect(inicio.h.get('x-powered-by')).toBeNull();
-    expect(await pedir('/admin/qualquer/tela')).toMatchObject({ status: 200, texto: inicio.texto });
+    expect(await pedir('/qualquer-cidade/alertas')).toMatchObject({ status: 200, texto: inicio.texto });
+    // O painel vira outro atalho na tela de início do celular
+    for (const tela of ['/admin', '/admin/qualquer/tela']) {
+      const painel = await pedir(tela);
+      expect(painel).toMatchObject({ status: 200, tipo: 'text/html; charset=utf-8', cache: 'no-cache' });
+      expect(painel.texto).toBe(inicio.texto.replace('/manifest.webmanifest', '/painel.webmanifest').replace('icone-180', 'painel-180'));
+      expect(painel.texto).not.toBe(inicio.texto);
+    }
+    expect((await pedir('/administrar')).texto).toBe(inicio.texto);
     expect(await pedir('/sw.js')).toMatchObject({ status: 200, cache: 'no-cache' });
     const js = await pedir('/assets/a.js');
     expect(js).toMatchObject({ status: 200, cache: 'public, max-age=31536000, immutable' });

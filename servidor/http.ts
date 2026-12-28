@@ -256,6 +256,9 @@ export function criarApp(p: { pastaSite: string; pronto: () => boolean }) {
     inicial.corpo = Buffer.from(html);
     inicial.etag = resumoCurto(inicial.corpo);
   }
+  // O celular lê daqui o atalho da tela de início: no painel ele tem nome, ícone e página inicial próprios
+  const doPainel = html && Buffer.from(html.replace('/manifest.webmanifest', '/painel.webmanifest').replace('/icones/icone-180.png', '/icones/painel-180.png'));
+  const painel = inicial && doPainel ? { corpo: doPainel, etag: resumoCurto(doPainel), tipo: inicial.tipo } : inicial;
   app.use('/api', () => {
     throw new Erro('nao-encontrado', 'Página não encontrada.');
   });
@@ -270,7 +273,7 @@ export function criarApp(p: { pastaSite: string; pronto: () => boolean }) {
     const arquivo = site.get(url);
     if (arquivo) return enviarPronto(req, res, arquivo, cacheDoArquivo(url));
     // Endereço de uma tela do site; com ponto no nome seria um arquivo que não existe
-    if (inicial && !/\.[a-z0-9]+$/i.test(url)) return enviarPronto(req, res, inicial, 'no-cache');
+    if (inicial && painel && !/\.[a-z0-9]+$/i.test(url)) return enviarPronto(req, res, /^\/admin(\/|$)/.test(url) ? painel : inicial, 'no-cache');
     res.status(404).set('Cache-Control', 'no-store').type('text/plain').end('Página não encontrada.');
   });
 

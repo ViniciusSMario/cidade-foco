@@ -107,6 +107,7 @@ São José do Rio Pardo tem 80 bairros em `servidor/cidades/sao-jose-do-rio-pard
 A logo está em vetor em `shared/marca.ts`, de onde saem o topo do site, o painel, os ícones e o card do WhatsApp. A arte original fica em `arte/logo-original.jpg`, e `arte/logo.svg` serve para impressos e redes sociais. Se mudar `shared/marca.ts`, rode `node scripts/icones.mjs` (Node 22.18 ou mais novo).
 
 - Sobre fundo marinho, o canto marinho da moldura e as letras viram brancos. Em tamanho pequeno, o símbolo perde as ruas e a casa, que virariam borrão.
+- O painel tem atalho próprio na tela de início do celular, com fundo marinho (`public/painel.webmanifest`). Para criar, abra `/admin` no navegador e adicione por lá.
 - O projeto se chamava Cidade Alerta. A pasta, o e-mail de teste e as chaves guardadas no navegador mantêm o nome antigo, para não perder o que já está nos aparelhos. Nada disso aparece para o morador.
 
 ## Nova categoria
