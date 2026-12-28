@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "web": "vite",
+    "celular": "node scripts/celular.mjs",
     "emuladores": "node scripts/emuladores.mjs",
     "semear": "tsx scripts/semear.ts",
     "demo": "tsx scripts/demonstrar.ts",

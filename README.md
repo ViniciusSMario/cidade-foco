@@ -21,12 +21,15 @@ Acesso de teste ao painel, só neste computador: `admin@cidade-alerta.test`, com
 | Comando | O que faz |
 |---|---|
 | `npm run demo` | Cria relatos de mentira, só no emulador, passando pelas funções de verdade |
+| `npm run celular` | Mostra um link para usar o ambiente de teste no celular (com o `npm run dev` ligado) |
 | `npm run perguntar` | Adianta a pergunta "já voltou?", só no emulador, para ver sem esperar horas |
 | `npm run admin:criar -- --emulador --email=voce@exemplo.com` | Cria um administrador e mostra o link para definir a senha |
 | `npm test` | Testes rápidos (texto, geografia, regras) |
 | `npm run test:integracao` | Regras de segurança e funções, em emuladores separados (`-- ocorrencias` roda só um arquivo) |
 | `npm run publicar` | Confere a configuração, compila e publica no Firebase |
 | `npm run tipos` | Confere os tipos do site, do service worker e das funções |
+
+**No celular:** o link do `npm run celular` funciona em qualquer rede, com https, então câmera e "Estou no local" também funcionam. Ele passa pelo [Pinggy](https://pinggy.io) grátis, que mostra um aviso na primeira visita e troca o link a cada 60 minutos. Sem a chave do fim do link, nada abre; com ela, a pessoa pode mexer em tudo no ambiente de teste, então não divulgue. O site mostrado é o do momento em que o comando começou: depois de mudar o código, rode de novo. Notificação de verdade continua só no projeto publicado.
 
 ## Como está organizado
 

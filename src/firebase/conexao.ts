@@ -12,6 +12,8 @@ import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
 
 const env = import.meta.env;
 export const USAR_EMULADOR = env.VITE_USAR_EMULADOR === 'true';
+/** `npm run celular`: site e emuladores saem pelo mesmo endereço, porque 127.0.0.1 no celular é o próprio celular. */
+const NO_CELULAR = USAR_EMULADOR && env.VITE_NO_CELULAR === 'true';
 export const CIDADE_PADRAO: string = env.VITE_CIDADE_PADRAO || 'sao-jose-do-rio-pardo';
 const BALDE: string = env.VITE_FIREBASE_STORAGE_BUCKET;
 
@@ -38,6 +40,7 @@ export const auth = getAuth(app);
  */
 export const GUARDA_NO_APARELHO = !USAR_EMULADOR && !/^\/admin(\/|$)/.test(location.pathname);
 export const db = initializeFirestore(app, {
+  ...(NO_CELULAR && { host: location.host, ssl: location.protocol === 'https:' }),
   localCache: GUARDA_NO_APARELHO ? persistentLocalCache({ tabManager: persistentMultipleTabManager() }) : memoryLocalCache(),
 });
 /** Quem sai do painel apaga o que ficou guardado. O mapa aberto em outra aba recarrega, ou pararia de funcionar. */
@@ -45,14 +48,17 @@ export const db = initializeFirestore(app, {
 export const canalDeSaida = 'BroadcastChannel' in window ? new BroadcastChannel('saida-do-painel') : null;
 if (canalDeSaida && GUARDA_NO_APARELHO) canalDeSaida.onmessage = () => location.reload();
 
-export const functions = getFunctions(app, 'southamerica-east1');
+const REGIAO = 'southamerica-east1';
+export const functions = getFunctions(app, NO_CELULAR ? `${location.origin}/funcoes/${app.options.projectId}/${REGIAO}` : REGIAO);
 
-if (USAR_EMULADOR) {
+if (NO_CELULAR) connectAuthEmulator(auth, location.origin, { disableWarnings: true });
+else if (USAR_EMULADOR) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9109', { disableWarnings: true });
   connectFirestoreEmulator(db, '127.0.0.1', 8188);
   connectFunctionsEmulator(functions, '127.0.0.1', 5111);
 }
 
+const FOTOS = NO_CELULAR ? location.origin : USAR_EMULADOR ? 'http://127.0.0.1:9119' : 'https://firebasestorage.googleapis.com';
 /** Endereço direto de uma foto aprovada (a pasta publico/ é aberta nas regras do Storage). */
 export const urlFoto = (caminho: string) =>
-  `${USAR_EMULADOR ? 'http://127.0.0.1:9119' : 'https://firebasestorage.googleapis.com'}/v0/b/${BALDE}/o/${encodeURIComponent(caminho)}?alt=media`;
+  `${FOTOS}/v0/b/${BALDE}/o/${encodeURIComponent(caminho)}?alt=media`;
