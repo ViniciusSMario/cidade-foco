@@ -3,7 +3,7 @@ import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router';
 import type { Cidade } from '@shared/tipos';
 import { Avisador } from '@/componentes/Avisador';
-import { BotaoLink, Espera } from '@/componentes/basicos';
+import { Botao, BotaoLink, Espera } from '@/componentes/basicos';
 import { Tela } from '@/componentes/Tela';
 import { CIDADE_PADRAO } from '@/firebase/conexao';
 import { col, useConsulta } from '@/firebase/dados';
@@ -40,11 +40,25 @@ function Cidades() {
   );
 }
 
+const SemConexao = () => (
+  <Tela>
+    <h1 className="text-2xl font-extrabold">Sem conexão</h1>
+    <p>Não conseguimos carregar o mapa. Ele abre sozinho quando a conexão voltar.</p>
+    <Botao tom="principal" onClick={() => location.reload()}>Tentar de novo</Botao>
+  </Tela>
+);
+
 function RotaCidade() {
   const { cidade = '' } = useParams();
   if (!/^[a-z0-9-]{2,60}$/.test(cidade)) return <Cidades />;
   return (
-    <CidadeProvedor key={cidade} cidadeId={cidade} aoFaltar={<Cidades />} espera={<Tela><Espera texto="Abrindo o mapa" /></Tela>}>
+    <CidadeProvedor
+      key={cidade}
+      cidadeId={cidade}
+      aoFaltar={<Cidades />}
+      semConexao={<SemConexao />}
+      espera={<Tela><Espera texto="Abrindo o mapa" /></Tela>}
+    >
       <ControleMapa>
         <Casca />
       </ControleMapa>

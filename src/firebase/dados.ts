@@ -47,22 +47,29 @@ export function useConsulta<T>(chave: string | null, montar: () => Query<T>): Es
   return { dados: atual ? r.dados : NADA, erro: atual ? r.erro : null, carregando: chave !== null && !atual };
 }
 
-/** Escuta um documento. null = não existe (ou a pessoa não pode ver). */
-export function useDocumento<T>(caminho: string | null): Estado<ComId<T> | null> {
-  const [r, setR] = useState<Resposta<ComId<T> | null>>({ chave: null, dados: null, erro: null });
+/**
+ * Escuta um documento. null = não existe (ou a pessoa não pode ver).
+ * Sem conexão, o que não está guardado no aparelho também chega como inexistente. Só o servidor pode dizer que não
+ * existe: até lá, segue carregando, com `semConexao`.
+ */
+export function useDocumento<T>(caminho: string | null): Estado<ComId<T> | null> & { semConexao: boolean } {
+  const [r, setR] = useState<Resposta<ComId<T> | null> & { semConexao?: boolean }>({ chave: null, dados: null, erro: null });
   useEffect(() => {
     if (caminho === null) return;
     return onSnapshot(
       doc(db, caminho) as unknown as DocumentReference<T>,
+      // Sem isto, a confirmação do servidor de que não existe não chegaria: nada mudou nos dados
+      { includeMetadataChanges: true },
       (d) => {
         const v = d.data();
-        setR({ chave: caminho, dados: v ? { ...v, id: d.id } : null, erro: null });
+        setR({ chave: caminho, dados: v ? { ...v, id: d.id } : null, erro: null, semConexao: !v && d.metadata.fromCache });
       },
       (erro) => setR({ chave: caminho, dados: null, erro }),
     );
   }, [caminho]);
   const atual = caminho !== null && r.chave === caminho;
-  return { dados: atual ? r.dados : null, erro: atual ? r.erro : null, carregando: caminho !== null && !atual };
+  const semConexao = atual && r.semConexao === true;
+  return { dados: atual ? r.dados : null, erro: atual ? r.erro : null, carregando: caminho !== null && (!atual || semConexao), semConexao };
 }
 
 /** Escuta alguns documentos soltos ao mesmo tempo. O resultado segue a ordem pedida; undefined = ainda carregando. */

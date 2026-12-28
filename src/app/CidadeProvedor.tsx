@@ -32,7 +32,7 @@ export function useCidade(): DadosCidade {
 
 const porNome = (a: { nome: string }, b: { nome: string }) => a.nome.localeCompare(b.nome, 'pt-BR');
 
-export function CidadeProvedor(p: { cidadeId: string; children: ReactNode; aoFaltar: ReactNode; espera: ReactNode }) {
+export function CidadeProvedor(p: { cidadeId: string; children: ReactNode; aoFaltar: ReactNode; semConexao: ReactNode; espera: ReactNode }) {
   const c = p.cidadeId;
   const cidade = useDocumento<Cidade>(`cidades/${c}`);
   const pronta = cidade.dados ? c : null;
@@ -81,6 +81,7 @@ export function CidadeProvedor(p: { cidadeId: string; children: ReactNode; aoFal
     ...abertas.flatMap((a) => [a.dados, a.carregando]),
   ]);
 
+  if (cidade.semConexao) return p.semConexao;
   if (cidade.carregando) return p.espera;
   if (!valor) return p.aoFaltar;
   return <Contexto value={valor}>{p.children}</Contexto>;
