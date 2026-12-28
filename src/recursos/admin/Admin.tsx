@@ -179,7 +179,7 @@ function Moldura() {
     `flex min-h-11 shrink-0 items-center rounded-lg px-3 pt-0.5 font-bold ${isActive ? 'bg-amarelo text-tinta' : 'text-white/85 hover:bg-white/10'}`;
   return (
     <div className="lg:grid lg:min-h-dvh lg:grid-cols-[15.5rem_1fr]">
-      <aside className="bg-tinta text-white lg:sticky lg:top-0 lg:h-dvh">
+      <aside className="topo bg-tinta text-white lg:sticky lg:top-0 lg:h-dvh">
         {/* No celular, marca, cidade e saída cabem em uma linha */}
         <div className="flex items-center gap-1 px-3 pt-2 pb-1.5 lg:flex-wrap lg:gap-2.5 lg:pt-3">
           <span className="flex shrink-0 items-center gap-2.5 lg:w-full lg:px-1">

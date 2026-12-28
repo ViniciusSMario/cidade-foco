@@ -96,6 +96,35 @@
   }
 }
 
+/* ---------- Aberto pela tela inicial, como aplicativo ---------- */
+@media (display-mode: standalone) {
+  /*
+   * A faixa do relógio do iPhone (iOS 26) ignora o theme-color: usa a cor do cabeçalho, se ele estiver preso no topo, ou
+   * a do fundo da página. Sem os dois, ela fica branca e o iPhone esfuma o que passa por baixo.
+   * As telas sem cabeçalho continuam brancas.
+   */
+  html:has(.topo) {
+    background: var(--color-tinta);
+    scroll-padding-top: 4.5rem;
+    /* Puxar a página além do fim mostraria o azul embaixo dela */
+    overscroll-behavior-y: none;
+  }
+  body {
+    min-height: 100dvh;
+  }
+}
+@media (display-mode: standalone) and (width < 64rem) and (orientation: portrait) {
+  /* Em grade, o cabeçalho só ficaria preso dentro da própria linha */
+  .casca {
+    display: block;
+  }
+  .topo {
+    position: sticky;
+    top: 0;
+    z-index: 1100;
+  }
+}
+
 /* ---------- Leaflet ---------- */
 .leaflet-container {
   font: inherit;
