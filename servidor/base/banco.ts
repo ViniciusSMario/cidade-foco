@@ -23,10 +23,14 @@ export interface Conexao {
 
 type Bruta = Pick<PoolConnection, 'query'>;
 
-const IMPASSE = [1205, 1213]; // espera longa demais e deadlock: o próprio MySQL pede para repetir
+/**
+ * Dois pedidos mexeram na mesma linha: espera longa demais (1205), deadlock (1213) e, só no MariaDB 11.6 ou mais novo,
+ * linha mudada depois de lida (1020). O banco desfaz a transação e basta repetir.
+ */
+const IMPASSE = [1205, 1213, 1020];
 const ehImpasse = (e: unknown) => IMPASSE.includes((e as { errno?: number }).errno ?? 0);
 
-async function repetir<T>(f: () => Promise<T>): Promise<T> {
+export async function repetir<T>(f: () => Promise<T>): Promise<T> {
   for (let vez = 1; ; vez++) {
     try {
       return await f();
