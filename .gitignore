@@ -1,0 +1,19 @@
+node_modules/
+dist/
+functions/lib/
+.ferramentas/
+.firebase/
+.dados-emulador/
+*.log
+.env
+.env.*
+!.env.example
+!.env.development
+functions/.env*
+!functions/.env.example
+*-service-account*.json
+firebase.teste.json
+.teste-hosting/
+firebase-export-*/
+# Ajustes do Claude Code neste computador
+.claude/

@@ -1,0 +1,58 @@
+{
+  "name": "cidade-infoco",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Cidade InFoco: sua cidade, seus relatos, problemas à vista.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "web": "vite",
+    "emuladores": "node scripts/emuladores.mjs",
+    "semear": "tsx scripts/semear.ts",
+    "demo": "tsx scripts/demonstrar.ts",
+    "perguntar": "tsx scripts/perguntar.ts",
+    "admin:criar": "tsx scripts/criar-admin.ts",
+    "tipos": "tsc -p tsconfig.json && tsc -p tsconfig.sw.json && tsc -p functions/tsconfig.json",
+    "build:web": "vite build",
+    "build:functions": "npm --prefix functions run build",
+    "build": "npm run tipos && npm run build:web && npm run build:functions",
+    "test": "vitest run --project unidade",
+    "test:integracao": "node scripts/testar-integracao.mjs",
+    "publicar": "node scripts/publicar.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/overpass": "^6.0.1",
+    "firebase": "^13.5.1",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-leaflet": "^5.0.0",
+    "react-router": "^8.5.5"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/leaflet": "^1.9.23",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "firebase-admin": "^14.7.0",
+    "firebase-tools": "^15.40.0",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "workbox-core": "^7.4.1",
+    "workbox-expiration": "^7.4.1",
+    "workbox-precaching": "^7.4.1",
+    "workbox-routing": "^7.4.1",
+    "workbox-strategies": "^7.4.1"
+  }
+}

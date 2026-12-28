@@ -1,0 +1,82 @@
+import { limit, query, where } from 'firebase/firestore';
+import { Suspense, lazy } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router';
+import type { Cidade } from '@shared/tipos';
+import { Avisador } from '@/componentes/Avisador';
+import { BotaoLink, Espera } from '@/componentes/basicos';
+import { Marca } from '@/componentes/simbolos';
+import { CIDADE_PADRAO } from '@/firebase/conexao';
+import { col, useConsulta } from '@/firebase/dados';
+import { Alertas } from '@/recursos/alertas/Alertas';
+import { Comunicados } from '@/recursos/comunicados/Comunicados';
+import { Inicio } from '@/recursos/inicio/Inicio';
+import { ControleMapa } from '@/recursos/mapa/controle';
+import { Detalhe } from '@/recursos/ocorrencias/Detalhe';
+import { Registrar } from '@/recursos/registrar/Registrar';
+import { Sobre } from '@/recursos/sobre/Sobre';
+import { Casca } from './Casca';
+import { CidadeProvedor } from './CidadeProvedor';
+
+const Admin = lazy(() => import('@/recursos/admin/Admin'));
+
+const Tela = ({ children }: { children: React.ReactNode }) => (
+  <div className="mx-auto flex min-h-dvh max-w-md flex-col items-start justify-center gap-4 p-6">
+    <Marca tamanho={64} />
+    {children}
+  </div>
+);
+
+function Cidades() {
+  const { dados, carregando } = useConsulta<Cidade>('cidades', () => query(col<Cidade>('cidades'), where('ativa', '==', true), limit(200)));
+  return (
+    <Tela>
+      <h1 className="text-2xl font-extrabold">Não encontramos esta cidade</h1>
+      {carregando ? (
+        <Espera />
+      ) : dados.length ? (
+        <>
+          <p>O Cidade InFoco já funciona em:</p>
+          {dados.map((c) => (
+            <BotaoLink key={c.id} to={`/${c.id}`} tom="principal">{c.nome}/{c.uf}</BotaoLink>
+          ))}
+        </>
+      ) : (
+        <p>Nenhuma cidade disponível agora. Confira sua conexão e recarregue a página.</p>
+      )}
+    </Tela>
+  );
+}
+
+function RotaCidade() {
+  const { cidade = '' } = useParams();
+  if (!/^[a-z0-9-]{2,60}$/.test(cidade)) return <Cidades />;
+  return (
+    <CidadeProvedor key={cidade} cidadeId={cidade} aoFaltar={<Cidades />} espera={<Tela><Espera texto="Abrindo o mapa" /></Tela>}>
+      <ControleMapa>
+        <Casca />
+      </ControleMapa>
+    </CidadeProvedor>
+  );
+}
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <Avisador>
+        <Routes>
+          <Route path="/" element={<Navigate to={`/${CIDADE_PADRAO}`} replace />} />
+          <Route path="/admin/*" element={<Suspense fallback={<Tela><Espera /></Tela>}><Admin /></Suspense>} />
+          <Route path="/:cidade" element={<RotaCidade />}>
+            <Route index element={<Inicio />} />
+            <Route path="ocorrencia/:ocorrenciaId" element={<Detalhe />} />
+            <Route path="registrar" element={<Registrar />} />
+            <Route path="comunicados" element={<Comunicados />} />
+            <Route path="alertas" element={<Alertas />} />
+            <Route path="sobre" element={<Sobre />} />
+            <Route path="*" element={<Navigate to=".." replace />} />
+          </Route>
+        </Routes>
+      </Avisador>
+    </BrowserRouter>
+  );
+}
