@@ -1,31 +1,33 @@
-import { limit, orderBy, query } from 'firebase/firestore';
 import { ArrowLeft, Copy, Flag, ImageDown, MessageCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { CATEGORIAS, ROTULO_GRAVIDADE, ROTULO_SITUACAO } from '@shared/categorias';
 import { devePerguntar, votosNecessarios } from '@shared/regras';
 import { frasePessoas, plural, tituloOcorrencia } from '@shared/texto';
-import { STATUS_ATIVOS, type ComId, type Confirmacao, type EventoHistorico, type Ocorrencia } from '@shared/tipos';
+import { STATUS_ATIVOS, type ComId, type Confirmacao, type DetalheOcorrencia, type EventoHistorico, type Ocorrencia } from '@shared/tipos';
 import { useCidade } from '@/app/CidadeProvedor';
 import { diaHora, haQuanto, useAgora } from '@/app/tempo';
 import { useAvisar } from '@/componentes/Avisador';
 import { Botao, BotaoLink, CAMPO, Espera, Recado, SeloStatus, Vazio } from '@/componentes/basicos';
 import { Losango } from '@/componentes/simbolos';
-import { Telefones, useContatos } from '@/componentes/Telefones';
-import { denunciarOcorrencia, mensagemErro } from '@/firebase/chamadas';
-import { urlFoto } from '@/firebase/conexao';
-import { col, useConsulta, useDocumento } from '@/firebase/dados';
-import { useUsuario } from '@/firebase/sessao';
+import { Telefones } from '@/componentes/Telefones';
+import { denunciarOcorrencia } from '@/servidor/acoes';
+import { useBusca } from '@/servidor/dados';
+import { mensagemErro } from '@/servidor/pedir';
 import { useControleMapa } from '../mapa/controle';
 import { enviarCartao, linkOcorrencia, linkWhatsApp, textoCompartilhar, urlCartao } from './compartilhar';
 import { Pergunta, ReceberPergunta, useVotar } from './Pergunta';
 
+export const urlFoto = (caminho: string) => `/fotos/${caminho}`;
+
 export function Detalhe() {
   const { ocorrenciaId = '' } = useParams();
-  const { cidade } = useCidade();
+  const { cidade, abertas } = useCidade();
   const [params] = useSearchParams();
   const { focar } = useControleMapa();
-  const { dados: o, carregando } = useDocumento<Ocorrencia>(`cidades/${cidade.id}/ocorrencias/${ocorrenciaId}`);
+  const { dados, carregando } = useBusca<DetalheOcorrencia>(`/api/cidades/${cidade.id}/ocorrencias/${ocorrenciaId}`);
+  // O mapa já tem o relato: ele abre na hora, e também sem internet, enquanto o resto chega
+  const o = dados?.ocorrencia ?? (carregando ? abertas.find((x) => x.id === ocorrenciaId) : undefined);
 
   const lat = o?.local.lat;
   const lng = o?.local.lng;
@@ -44,7 +46,7 @@ export function Detalhe() {
     </Link>
   );
 
-  if (carregando) return <Espera texto="Abrindo o relato" />;
+  if (carregando && !o) return <Espera texto="Abrindo o relato" />;
   if (!o)
     return (
       <>
@@ -57,12 +59,12 @@ export function Detalhe() {
   return (
     <article>
       {voltar}
-      <Conteudo o={o} />
+      <Conteudo o={o} minha={dados?.minha ?? null} historico={dados?.historico ?? []} />
     </article>
   );
 }
 
-function Conteudo({ o }: { o: ComId<Ocorrencia> }) {
+function Conteudo({ o, minha, historico }: { o: ComId<Ocorrencia>; minha: Confirmacao | null; historico: ComId<EventoHistorico>[] }) {
   const agora = useAgora();
   const cat = CATEGORIAS[o.categoria];
   const ativa = STATUS_ATIVOS.includes(o.status);
@@ -123,22 +125,18 @@ function Conteudo({ o }: { o: ComId<Ocorrencia> }) {
         </p>
       )}
 
-      {ativa ? <Votar o={o} /> : <Fechada o={o} />}
+      {ativa ? <Votar o={o} minha={minha} /> : <Fechada o={o} />}
       {ativa && <QuemResolve o={o} />}
       <Compartilhar o={o} />
-      <Historico o={o} />
+      <Historico eventos={historico} />
       {ativa && <Denunciar o={o} />}
     </>
   );
 }
 
-function Votar({ o }: { o: ComId<Ocorrencia> }) {
+function Votar({ o, minha }: { o: ComId<Ocorrencia>; minha: Confirmacao | null }) {
   const cat = CATEGORIAS[o.categoria];
-  const usuario = useUsuario();
   const agora = useAgora();
-  const minha = useDocumento<Confirmacao>(
-    usuario ? `cidades/${o.cidadeId}/ocorrencias/${o.id}/confirmacoes/${usuario.uid}` : null,
-  ).dados;
   const relatei = Boolean(minha?.relatou && !minha.resolvido);
   const disseResolvido = Boolean(minha?.resolvido);
   const { votar, ocupado, erro } = useVotar(o, relatei);
@@ -182,7 +180,7 @@ function Fechada({ o }: { o: ComId<Ocorrencia> }) {
 }
 
 function QuemResolve({ o }: { o: ComId<Ocorrencia> }) {
-  const contatos = useContatos(o.cidadeId).filter((c) => c.categorias.includes(o.categoria));
+  const contatos = useCidade().contatos.filter((c) => c.categorias.includes(o.categoria));
   if (!contatos.length) return null;
   return (
     <section className="mt-8">
@@ -261,12 +259,8 @@ function Compartilhar({ o }: { o: ComId<Ocorrencia> }) {
 
 const ORIGEM = { moradores: 'pelos moradores', administracao: 'pela administração', prazo: 'por falta de novos relatos' };
 
-function Historico({ o }: { o: ComId<Ocorrencia> }) {
-  const caminho = ['cidades', o.cidadeId, 'ocorrencias', o.id, 'historico'] as const;
-  const { dados } = useConsulta<EventoHistorico>(`${caminho.join('/')}@${o.status}`, () =>
-    query(col<EventoHistorico>(...caminho), orderBy('em', 'desc'), limit(50)),
-  );
-  if (!dados.length) return null;
+function Historico({ eventos }: { eventos: ComId<EventoHistorico>[] }) {
+  if (!eventos.length) return null;
   const frase = (h: EventoHistorico) =>
     h.de === null
       ? 'Relatado por um morador'
@@ -275,7 +269,7 @@ function Historico({ o }: { o: ComId<Ocorrencia> }) {
     <section className="mt-8">
       <h2 className="text-lg font-extrabold">O que já aconteceu</h2>
       <ol className="mt-2 border-l-2 border-tinta">
-        {dados.map((h) => (
+        {eventos.map((h) => (
           <li key={h.id} className="relative pb-3 pl-5 last:pb-0">
             <span className="absolute top-1.5 -left-[7px] size-3 rotate-45 rounded-[2px] bg-tinta" aria-hidden="true" />
             <span className="font-bold">{frase(h)}</span>

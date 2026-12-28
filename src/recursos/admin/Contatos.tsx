@@ -1,11 +1,9 @@
-import { updateDoc } from 'firebase/firestore';
 import { useState } from 'react';
 import { emailValido } from '@shared/texto';
-import type { Cidade } from '@shared/tipos';
 import { useAvisar } from '@/componentes/Avisador';
 import { Botao, CAMPO, Campo, Recado } from '@/componentes/basicos';
-import { mensagemErro } from '@/firebase/chamadas';
-import { documento } from '@/firebase/dados';
+import { ajustarCidade } from '@/servidor/acoes';
+import { mensagemErro } from '@/servidor/pedir';
 import { useCidadeAdmin } from './Admin';
 import { TelefonesUteis } from './TelefonesUteis';
 import { Titulo } from './pecas';
@@ -38,7 +36,7 @@ function EmailContato() {
         if (limpo && !emailValido(limpo)) return setErro('Confira o e-mail. Ele parece incompleto.');
         setOcupado(true);
         try {
-          await updateDoc(documento<Cidade>('cidades', cidade.id), { emailContato: limpo });
+          await ajustarCidade({ cidadeId: cidade.id, emailContato: limpo });
           setEmail(limpo);
           avisar(limpo ? 'E-mail salvo.' : 'E-mail retirado dos termos de uso.');
         } catch (x) {

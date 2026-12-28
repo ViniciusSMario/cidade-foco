@@ -145,7 +145,6 @@ export interface MapaProps {
   categorias: CategoriaId[];
   modo: 'problemas' | 'bairros';
   noInicio: boolean;
-  carregando: boolean;
   ativaId?: string;
   aoAbrir: (id: string) => void;
   aoAbrirBairro: (id: string) => void;
@@ -155,10 +154,9 @@ export function Mapa(p: MapaProps) {
   const { marcando, ponto } = useControleMapa();
   // Problemas da cidade; um relato na zona rural não afasta o mapa de todo mundo
   const pontos = useMemo(() => {
-    if (p.carregando) return null;
     const rurais = new Set(p.bairros.filter((b) => b.tipo === 'rural').map((b) => b.id));
     return p.ocorrencias.filter((o) => !rurais.has(o.bairroId)).map((o): [number, number] => [o.local.lat, o.local.lng]);
-  }, [p.carregando, p.bairros, p.ocorrencias]);
+  }, [p.bairros, p.ocorrencias]);
 
   const porBairro = useMemo(() => {
     if (p.modo !== 'bairros') return [];

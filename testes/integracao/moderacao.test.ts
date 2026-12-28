@@ -1,22 +1,19 @@
-import { getAuth } from 'firebase-admin/auth';
-import { Timestamp } from 'firebase-admin/firestore';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { get } from 'node:http';
+import { join } from 'node:path';
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import sharp from '../../functions/node_modules/sharp';
-import type { Autoria } from '../../shared/tipos';
-import { BALDE, CENTRO, HOSTING, aquecer, ate, balde, criarCidade, db, fecharTudo, ler, pessoa } from './apoio';
+import { config } from '../../servidor/base/config';
+import { arquivoDaFoto } from '../../servidor/base/fotos';
+import { CENTRO, SITE, aparelhoFalso, banco, criarCidade, erro, fecharTudo, ler, pessoa, type Pessoa } from './apoio';
 
 const C = 'cidade-painel';
-const erro = (codigo: string) => expect.objectContaining({ code: `functions/${codigo}` });
-type Pessoa = Awaited<ReturnType<typeof pessoa>>;
 let admin: Pessoa;
 let deFora: Pessoa;
 let ana: Pessoa;
 
 beforeAll(async () => {
-  await Promise.all([
-    criarCidade(C),
-    aquecer('registrarOcorrencia', 'enviarFoto', 'moderarOcorrencia', 'definirAdministrador', 'lerFotoPendente', 'salvarInscricao', 'cartao', 'paginaOcorrencia'),
-  ]);
+  await criarCidade(C);
   [admin, deFora, ana] = await Promise.all([
     pessoa(C, { papel: 'cidade', cidades: [C] }),
     pessoa(C, { papel: 'cidade', cidades: ['outra'] }),
@@ -25,9 +22,12 @@ beforeAll(async () => {
 });
 afterAll(fecharTudo);
 
-const autoria = async (id: string) =>
-  (await db.doc(`cidades/${C}/ocorrencias/${id}/privado/autoria`).get()).data() as Autoria;
-const existe = async (caminho: string) => (await balde.file(caminho).exists())[0];
+const pendentes = async (id: string) => (await admin.detalheAdmin(id)).autoria.fotosPendentes;
+const existe = (caminho: string) => existsSync(arquivoDaFoto(caminho));
+const abrir = async (p: Pessoa, caminho: string) => {
+  const r = await p.pedir(`/fotos/${caminho}`);
+  return { status: r.status, cache: r.headers.get('cache-control'), tipo: r.headers.get('content-type') };
+};
 
 /** JPEG com GPS dentro, como sai da câmera do celular. */
 const fotoComGps = (width = 1600, height = 1200) =>
@@ -49,70 +49,64 @@ describe('fotos', () => {
     expect(r).toEqual({ emAnalise: true });
     expect(await ler(C, id)).toMatchObject({ fotos: [], fotosPendentes: 1 });
 
-    const [pendente] = (await autoria(id)).fotosPendentes;
-    const [bytes] = await balde.file(pendente.caminho).download();
-    const meta = await sharp(bytes).metadata();
+    const [{ caminho }] = await pendentes(id);
+    const meta = await sharp(readFileSync(arquivoDaFoto(caminho))).metadata();
     expect(meta.exif).toBeUndefined();
     expect(meta.width).toBe(1400);
 
-    const pedido = { ocorrenciaId: id, caminho: pendente.caminho };
-    await expect(ana.chamar('lerFotoPendente', pedido)).rejects.toEqual(erro('permission-denied'));
-    expect((await admin.chamar<{ jpeg: string }>('lerFotoPendente', pedido)).jpeg.length).toBeGreaterThan(100);
+    // Nem quem enviou vê antes da aprovação; só a administração desta cidade
+    for (const p of [ana, deFora]) expect((await abrir(p, caminho)).status).toBe(404);
+    expect(await abrir(admin, caminho)).toEqual({ status: 200, cache: 'private, no-store', tipo: 'image/jpeg' });
+    expect(await admin.ler(`/api/painel/${C}/fotos`)).toMatchObject([{ ocorrencia: { id }, pendentes: [{ caminho }] }]);
 
-    await admin.moderar(id, { tipo: 'foto', caminho: pendente.caminho, aprovar: true });
-    const oc = (await ler(C, id))!;
-    expect(oc.fotosPendentes).toBe(0);
-    expect(oc.fotos[0].caminho).toMatch(new RegExp(`^publico/${C}/${id}/`));
-    expect(await existe(pendente.caminho)).toBe(false);
-    expect(await existe(oc.fotos[0].caminho)).toBe(true);
+    await admin.moderar(id, { tipo: 'foto', caminho, aprovar: true });
+    expect(await ler(C, id)).toMatchObject({ fotos: [{ caminho, largura: 1400 }], fotosPendentes: 0 });
+    expect(await abrir(ana, caminho)).toEqual({ status: 200, cache: 'public, max-age=3600', tipo: 'image/jpeg' });
+    await expect(admin.moderar(id, { tipo: 'foto', caminho, aprovar: false })).rejects.toEqual(erro('nao-encontrado'));
+    expect(existe(caminho)).toBe(true);
   });
   it('sai do ar junto com o relato e volta com ele', async () => {
     const caio = await pessoa(C);
     const { ocorrenciaId: id } = await caio.registrar({ categoria: 'lixo', bairroId: 'b2', local: { lat: -21.68, lng: CENTRO.lng } });
     await caio.enviarFoto(id, await fotoComGps(300, 200));
-    const [p] = (await autoria(id)).fotosPendentes;
-    await admin.moderar(id, { tipo: 'foto', caminho: p.caminho, aprovar: true });
-    const publica = (await ler(C, id))!.fotos[0].caminho;
-    const abrir = async (caminho: string) =>
-      (await fetch(`http://127.0.0.1:9219/v0/b/${BALDE}/o/${encodeURIComponent(caminho)}?alt=media`)).status;
-    expect(await abrir(publica)).toBe(200);
+    const [{ caminho }] = await pendentes(id);
+    await admin.moderar(id, { tipo: 'foto', caminho, aprovar: true });
+    expect((await abrir(caio, caminho)).status).toBe(200);
 
     await admin.moderar(id, { tipo: 'visibilidade', visivel: false });
-    const oculta = (await ate(() => ler(C, id), (o) => o!.fotos[0].caminho.startsWith('ocultas/')))!.fotos[0].caminho;
-    expect(await abrir(publica)).not.toBe(200);
-    expect(await abrir(oculta)).toBe(403);
-    const pedido = { ocorrenciaId: id, caminho: oculta };
-    expect((await admin.chamar<{ jpeg: string }>('lerFotoPendente', pedido)).jpeg.length).toBeGreaterThan(100);
-    await expect(caio.chamar('lerFotoPendente', pedido)).rejects.toEqual(erro('permission-denied'));
+    for (const p of [caio, deFora]) expect((await abrir(p, caminho)).status).toBe(404);
+    expect((await abrir(admin, caminho)).status).toBe(200);
 
     await admin.moderar(id, { tipo: 'visibilidade', visivel: true });
-    expect((await ate(() => ler(C, id), (o) => o!.fotos[0].caminho === publica))!.fotos[0].caminho).toBe(publica);
-    expect(await abrir(publica)).toBe(200);
-    expect(await existe(oculta)).toBe(false);
+    expect((await abrir(caio, caminho)).status).toBe(200);
+    await admin.moderar(id, { tipo: 'removerFoto', caminho });
+    expect((await abrir(caio, caminho)).status).toBe(404);
+    expect(existe(caminho)).toBe(false);
   });
   it('recusada é apagada', async () => {
     const { id } = await comFoto('b1', -21.61);
-    const [p] = (await autoria(id)).fotosPendentes;
-    await admin.moderar(id, { tipo: 'foto', caminho: p.caminho, aprovar: false });
-    expect(await existe(p.caminho)).toBe(false);
+    const [{ caminho }] = await pendentes(id);
+    await admin.moderar(id, { tipo: 'foto', caminho, aprovar: false });
+    expect(existe(caminho)).toBe(false);
     expect(await ler(C, id)).toMatchObject({ fotos: [], fotosPendentes: 0 });
   });
   it('recusa o que não é JPEG, o que é grande demais e a foto de quem não criou o relato', async () => {
     const buraco = (lat: number) => ({ categoria: 'buracos', bairroId: 'b2', gravidade: 'leve', local: { lat, lng: CENTRO.lng } }) as const;
     const { ocorrenciaId: id } = await ana.registrar(buraco(-21.63));
-    await expect(ana.enviarFoto(id, Buffer.from('<script>alert(1)</script>'.repeat(9)))).rejects.toEqual(erro('invalid-argument'));
-    await expect(ana.enviarFoto(id, await fotoComGps(2400, 1800))).rejects.toEqual(erro('invalid-argument'));
-    await expect(ana.enviarFoto(id, Buffer.alloc(4 * 1024 * 1024 + 3, 0xff))).rejects.toEqual(erro('invalid-argument'));
-    await expect(admin.enviarFoto(id, await fotoComGps())).rejects.toEqual(erro('permission-denied'));
+    await expect(ana.enviarFoto(id, Buffer.from('<script>alert(1)</script>'.repeat(9)))).rejects.toEqual(erro('dados-invalidos'));
+    await expect(ana.enviarFoto(id, await fotoComGps(2400, 1800))).rejects.toEqual(erro('dados-invalidos'));
+    await expect(ana.enviarFoto(id, Buffer.alloc(4 * 1024 * 1024 + 3, 0xff))).rejects.toEqual(erro('dados-invalidos'));
+    await expect(ana.enviarFoto(id, Buffer.alloc(7 * 1024 * 1024, 0xff))).rejects.toMatchObject({ status: 413 });
+    await expect(admin.enviarFoto(id, await fotoComGps())).rejects.toEqual(erro('sem-permissao'));
     expect(await ler(C, id)).toMatchObject({ visivel: true, fotos: [], fotosPendentes: 0 });
 
     const velho = await ana.registrar(buraco(-21.64));
-    await db.doc(`cidades/${C}/ocorrencias/${velho.ocorrenciaId}`).update({ criadaEm: Timestamp.fromMillis(Date.now() - 3_600_000) });
-    await expect(ana.enviarFoto(velho.ocorrenciaId, await fotoComGps())).rejects.toEqual(erro('failed-precondition'));
+    await banco.mudar('UPDATE ocorrencias SET criada_em = ? WHERE id = ?', [Date.now() - 3_600_000, velho.ocorrenciaId]);
+    await expect(ana.enviarFoto(velho.ocorrenciaId, await fotoComGps())).rejects.toEqual(erro('fora-de-hora'));
   });
   it('cada relato aceita três fotos, mesmo com envios simultâneos', async () => {
     const { ocorrenciaId: id } = await (await pessoa(C)).registrar({ categoria: 'agua', bairroId: 'b8' });
-    await expect(ana.enviarFoto(id, await fotoComGps(300, 200))).rejects.toEqual(erro('permission-denied'));
+    await expect(ana.enviarFoto(id, await fotoComGps(300, 200))).rejects.toEqual(erro('sem-permissao'));
 
     const beto = await pessoa(C);
     const { ocorrenciaId } = await beto.registrar({ categoria: 'lixo', bairroId: 'b2', local: { lat: -21.67, lng: CENTRO.lng } });
@@ -120,17 +114,25 @@ describe('fotos', () => {
     const r = await Promise.allSettled(Array.from({ length: 5 }, () => beto.enviarFoto(ocorrenciaId, jpg)));
     expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(3);
     expect((await ler(C, ocorrenciaId))!.fotosPendentes).toBe(3);
-    const [guardadas] = await balde.getFiles({ prefix: `pendentes/${C}/${ocorrenciaId}/` });
-    expect(guardadas).toHaveLength(3);
-  }, 60_000);
+    expect(readdirSync(join(config.pastaFotos, ocorrenciaId))).toHaveLength(3);
+  });
+  it('não abre nada fora da pasta de fotos', async () => {
+    // Pedido cru: o fetch arrumaria o endereço antes de enviar
+    const cru = (path: string) =>
+      new Promise<number>((ok, falhar) => get({ host: '127.0.0.1', port: process.env.PORT, path }, (r) => ok(r.resume().statusCode!)).on('error', falhar));
+    for (const c of ['..%2f..%2fpackage.json/x', 'abcdefg/..%2f..%2f..%2fpackage.json', 'abcdefg/../../../package.json', '%2e%2e/%2e%2e/package.json', '../../package.json'])
+      expect(await cru(`/fotos/${c}`)).toBe(404);
+  });
 });
 
 describe('painel', () => {
   it('morador e administrador de outra cidade não moderam', async () => {
     const { ocorrenciaId } = await ana.registrar({ categoria: 'agua', bairroId: 'b3' });
-    for (const p of [ana, deFora])
-      await expect(p.moderar(ocorrenciaId, { tipo: 'visibilidade', visivel: false })).rejects.toEqual(erro('permission-denied'));
-    await expect(admin.chamar('definirAdministrador', { nome: 'Xis', email: 'x@exemplo.test', papel: 'geral', cidades: [] })).rejects.toEqual(erro('permission-denied'));
+    await expect(ana.moderar(ocorrenciaId, { tipo: 'visibilidade', visivel: false })).rejects.toEqual(erro('sem-sessao'));
+    await expect(deFora.moderar(ocorrenciaId, { tipo: 'visibilidade', visivel: false })).rejects.toEqual(erro('sem-permissao'));
+    // Dizer que o relato é da própria cidade não adianta
+    await expect(deFora.enviar('moderarOcorrencia', { cidadeId: 'outra', ocorrenciaId, acao: { tipo: 'excluir' } })).rejects.toEqual(erro('nao-encontrado'));
+    expect((await ler(C, ocorrenciaId))!.visivel).toBe(true);
   });
   it('muda status com nota, reabre zerando votos, corrige bairro', async () => {
     const beto = await pessoa(C);
@@ -141,9 +143,10 @@ describe('painel', () => {
     await admin.moderar(id, { tipo: 'status', status: 'aberta' });
     expect(await ler(C, id)).toMatchObject({ status: 'aberta', votosResolvido: 0, resolvidaEm: null });
     expect(await beto.votar(id, 'resolvido')).toMatchObject({ status: 'aberta', faltam: 1 });
-    const h = await db.collection(`cidades/${C}/ocorrencias/${id}/historico`).orderBy('em').get();
-    expect(h.docs.map((d) => [d.get('para'), d.get('origem')])).toEqual([
-      ['aberta', 'moradores'], ['em_andamento', 'administracao'], ['resolvida', 'administracao'], ['aberta', 'administracao'],
+    const { historico } = await admin.detalheAdmin(id);
+    // Do mais novo para o mais antigo, mesmo quando caem no mesmo instante
+    expect(historico.map((h) => [h.para, h.origem, h.nota])).toEqual([
+      ['aberta', 'administracao', ''], ['resolvida', 'administracao', ''], ['em_andamento', 'administracao', 'Equipe a caminho'], ['aberta', 'moradores', ''],
     ]);
     await admin.moderar(id, { tipo: 'editar', descricao: 'Corrigida', bairroId: 'b4' });
     expect(await ler(C, id)).toMatchObject({ bairroId: 'b4', bairroNome: 'Bairro 4', descricao: 'Corrigida' });
@@ -153,83 +156,69 @@ describe('painel', () => {
     const { ocorrenciaId } = await spam.registrar({ categoria: 'agua', bairroId: 'b5' });
     await admin.moderar(ocorrenciaId, { tipo: 'bloquearAutor' });
     expect((await ler(C, ocorrenciaId))!.visivel).toBe(false);
-    await expect(spam.registrar({ categoria: 'agua', bairroId: 'b6' })).rejects.toEqual(erro('permission-denied'));
+    await expect(spam.registrar({ categoria: 'agua', bairroId: 'b6' })).rejects.toEqual(erro('sem-permissao'));
 
     const { id } = await comFoto('b6', -21.65);
-    const [p] = (await autoria(id)).fotosPendentes;
+    const [{ caminho }] = await pendentes(id);
     await admin.moderar(id, { tipo: 'excluir' });
     expect(await ler(C, id)).toBeUndefined();
-    expect(await autoria(id)).toBeUndefined();
-    expect(await existe(p.caminho)).toBe(false);
+    await expect(admin.detalheAdmin(id)).rejects.toEqual(erro('nao-encontrado'));
+    for (const t of ['fotos', 'confirmacoes', 'historico']) expect(await banco.linhas(`SELECT 1 FROM ${t} WHERE ocorrencia_id = ?`, [id])).toEqual([]);
+    expect(existe(caminho)).toBe(false);
   });
-});
-
-describe('equipe', () => {
-  const conta = async (acao: 'signUp' | 'signInWithPassword', email: string, password: string) => {
-    const r = await fetch(`http://127.0.0.1:9209/identitytoolkit.googleapis.com/v1/accounts:${acao}?key=teste`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email, password, returnSecureToken: true }),
-    });
-    return (await r.json()) as { localId?: string; idToken?: string; error?: { message: string } };
-  };
-  it('quem cadastrou antes o e-mail de outra pessoa não herda o acesso dela', async () => {
-    const geral = await pessoa(C, { papel: 'geral', cidades: [] });
-    const email = 'prefeitura@exemplo.test';
-    const intruso = await conta('signUp', email, 'senha-do-intruso');
-    expect(intruso.localId).toBeTruthy();
-
-    const dar = (papel: string) =>
-      geral.chamar<{ linkSenha: string | null }>('definirAdministrador', { nome: 'Prefeitura', email, papel, cidades: papel === 'geral' ? [] : [C] });
-    expect((await dar('cidade')).linkSenha).toMatch(/^http/);
-    expect((await conta('signInWithPassword', email, 'senha-do-intruso')).error).toBeDefined();
-    expect((await db.doc(`administradores/${intruso.localId}`).get()).exists).toBe(false);
-    // A sessão que ele já tinha aberta também não vale nada
-    const r = await fetch('http://127.0.0.1:5211/demo-cidade-alerta-teste/southamerica-east1/moderarOcorrencia', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${intruso.idToken}` },
-      body: JSON.stringify({ data: { cidadeId: C, ocorrenciaId: 'qualquer1', acao: { tipo: 'excluir' } } }),
-    });
-    expect(r.status).toBe(403);
-
-    // Mudar o papel de quem já é da equipe mantém a conta e a senha
-    const { uid } = await getAuth().getUserByEmail(email);
-    expect((await dar('geral')).linkSenha).toBeNull();
-    expect((await getAuth().getUserByEmail(email)).uid).toBe(uid);
-    expect((await db.doc(`administradores/${uid}`).get()).get('papel')).toBe('geral');
+  it('as listas mostram o que o morador não vê', async () => {
+    const { ocorrenciaId: id } = await (await pessoa(C)).registrar({ categoria: 'agua', bairroId: 'b9' });
+    await admin.moderar(id, { tipo: 'visibilidade', visivel: false });
+    const lista = async (visao: string) => (await admin.ler<{ id: string; denuncias: number }[]>(`/api/painel/${C}/ocorrencias?visao=${visao}`)).map((o) => o.id);
+    for (const v of ['ativas', 'ocultas', 'todas']) expect(await lista(v)).toContain(id);
+    for (const v of ['denunciadas', 'resolvidas']) expect(await lista(v)).not.toContain(id);
+    await expect(lista('constructor')).rejects.toEqual(erro('dados-invalidos'));
   });
 });
 
 describe('WhatsApp', () => {
   it('gera o card e a prévia do link; relato oculto não vaza', async () => {
-    const { ocorrenciaId: id } = await ana.registrar({ categoria: 'agua', bairroId: 'b7' });
-    await db.doc(`cidades/${C}/ocorrencias/${id}`).update({ bairroNome: 'Vila "A" <b>' });
-    const card = await fetch(`${HOSTING}/cartao/${C}/${id}.png`);
+    const { ocorrenciaId: id } = await (await pessoa(C)).registrar({ categoria: 'agua', bairroId: 'b7' });
+    await banco.mudar('UPDATE ocorrencias SET bairro_nome = ? WHERE id = ?', ['Vila "A" <b>', id]);
+    const card = await fetch(`${SITE}/cartao/${C}/${id}.png`);
     expect(card.headers.get('content-type')).toBe('image/png');
     expect(await sharp(Buffer.from(await card.arrayBuffer())).metadata()).toMatchObject({ width: 1200, height: 630 });
 
-    const html = await (await fetch(`${HOSTING}/${C}/ocorrencia/${id}`)).text();
+    const html = await (await fetch(`${SITE}/${C}/ocorrencia/${id}`)).text();
     expect(html).toContain('<meta property="og:title" content="Falta de água: Vila &quot;A&quot; &lt;b&gt;">');
-    expect(html).toContain(`/cartao/${C}/${id}.png?v=`);
+    expect(html).toContain(`https://teste.exemplo/cartao/${C}/${id}.png?v=`);
     expect(html).toContain('id="raiz"');
 
     await admin.moderar(id, { tipo: 'visibilidade', visivel: false });
-    // ?x= evita a cópia guardada pelo Hosting
-    expect((await fetch(`${HOSTING}/cartao/${C}/${id}.png?x=1`)).status).toBe(404);
-    expect(await (await fetch(`${HOSTING}/${C}/ocorrencia/${id}?x=1`)).text()).not.toContain('Falta de água');
+    expect((await fetch(`${SITE}/cartao/${C}/${id}.png`)).status).toBe(404);
+    const oculta = await fetch(`${SITE}/${C}/ocorrencia/${id}`);
+    expect(oculta.status).toBe(200);
+    expect(await oculta.text()).not.toContain('Falta de água:');
   });
 });
 
 describe('inscrição', () => {
-  const token = 'token-de-teste-1234567890';
+  const caminho = `/api/cidades/${C}/inscricao`;
   it('salva, troca e cancela', async () => {
-    const ref = db.doc(`cidades/${C}/inscricoes/${ana.uid}`);
-    await ana.chamar('salvarInscricao', { token, bairros: ['b0', 'b1'], categorias: ['agua', 'energia'], comunicados: true });
-    expect((await ref.get()).get('topicos')).toHaveLength(5);
-    await ana.chamar('salvarInscricao', { token, bairros: [], categorias: ['agua'], comunicados: false });
-    expect((await ref.get()).get('topicos')).toEqual([`oc_${C}_~todos_agua`]);
-    await expect(ana.chamar('salvarInscricao', { token, bairros: [], categorias: [], comunicados: false })).rejects.toEqual(erro('invalid-argument'));
-    await ana.chamar('cancelarInscricao', {});
-    expect((await ref.get()).exists).toBe(false);
+    const aparelho = aparelhoFalso('ana');
+    await ana.chamar('salvarInscricao', { aparelho, bairros: ['b0', 'b1', 'b1'], categorias: ['agua', 'energia'], comunicados: true });
+    expect(await ana.ler(caminho)).toEqual({ bairros: ['b0', 'b1'], categorias: ['agua', 'energia'], comunicados: true, perguntas: false });
+    await ana.chamar('salvarInscricao', { aparelho, bairros: [], categorias: ['agua'], comunicados: false });
+    expect(await ana.ler(caminho)).toMatchObject({ bairros: [], categorias: ['agua'], comunicados: false });
+    await expect(ana.chamar('salvarInscricao', { aparelho, bairros: [], categorias: [], comunicados: false })).rejects.toEqual(erro('dados-invalidos'));
+    // Quem limpou os dados do site e ativou de novo no mesmo aparelho não recebe em dobro
+    const mesma = await pessoa(C);
+    await mesma.chamar('salvarInscricao', { aparelho, bairros: [], categorias: ['agua'], comunicados: false });
+    expect(await ana.ler(caminho)).toBeNull();
+    await mesma.chamar('cancelarInscricao', {});
+    expect(await mesma.ler(caminho)).toBeNull();
+  });
+  it('só aceita o endereço de um serviço de avisos de verdade', async () => {
+    const bom = aparelhoFalso('x');
+    for (const endpoint of [
+      'http://fcm.googleapis.com/x', 'https://127.0.0.1/x', 'https://localhost:3306/', 'https://fcm.googleapis.com.exemplo.com/x',
+      'https://exemplo.com/?fcm.googleapis.com', 'https://fcm.googleapis.com:8080/x', 'https://a@fcm.googleapis.com/x', 'file:///etc/passwd', 'x',
+    ])
+      await expect(ana.chamar('salvarInscricao', { aparelho: { ...bom, endpoint }, bairros: [], categorias: ['agua'], comunicados: false })).rejects.toEqual(erro('dados-invalidos'));
   });
 });

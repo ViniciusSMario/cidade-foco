@@ -4,7 +4,8 @@ import { procurar } from '@/app/busca';
 import { useCidade } from '@/app/CidadeProvedor';
 import { useAvisar } from '@/componentes/Avisador';
 import { Botao, CAMPO, Recado } from '@/componentes/basicos';
-import { mensagemErro, pedirBairro } from '@/firebase/chamadas';
+import { pedirBairro } from '@/servidor/acoes';
+import { mensagemErro } from '@/servidor/pedir';
 
 /** "Meu bairro não está na lista": mostra os parecidos e, se não for nenhum, manda o nome para a administração. */
 export function BairroQueFalta({ nomeInicial = '', aoEscolher }: { nomeInicial?: string; aoEscolher: (id: string) => void }) {

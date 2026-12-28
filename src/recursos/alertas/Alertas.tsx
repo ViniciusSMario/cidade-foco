@@ -6,11 +6,10 @@ import { useCidade } from '@/app/CidadeProvedor';
 import { useAvisar } from '@/componentes/Avisador';
 import { Botao, CAMPO, Recado, Vazio } from '@/componentes/basicos';
 import { Losango } from '@/componentes/simbolos';
-import { esquecerToken, pedirToken, verificarSuporte, type Suporte } from '@/firebase/avisos';
-import { cancelarInscricao, mensagemErro, salvarInscricao } from '@/firebase/chamadas';
-import { USAR_EMULADOR } from '@/firebase/conexao';
-import { useDocumento } from '@/firebase/dados';
-import { useUsuario } from '@/firebase/sessao';
+import { cancelarInscricao, salvarInscricao } from '@/servidor/acoes';
+import { AVISO_DE_MENTIRA, esquecerAparelho, pedirAparelho, verificarSuporte } from '@/servidor/avisos';
+import { useBusca } from '@/servidor/dados';
+import { mensagemErro } from '@/servidor/pedir';
 import { ListaOcorrencias } from '../ocorrencias/Lista';
 import { BairroQueFalta } from '../registrar/BairroQueFalta';
 
@@ -18,11 +17,10 @@ const MARCAVEL =
   'flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-tinta-3 px-3 py-1.5 leading-tight font-semibold hover:bg-fundo has-checked:border-tinta has-checked:bg-amarelo/25 has-checked:ring-2 has-checked:ring-tinta has-focus-visible:outline-3 has-focus-visible:outline-tinta';
 
 export function Alertas() {
-  const { cidade, bairros, abertas } = useCidade();
-  const usuario = useUsuario();
+  const { cidade, bairros, abertas, chaveAvisos } = useCidade();
   const avisar = useAvisar();
-  const { dados: atual } = useDocumento<Inscricao>(usuario ? `cidades/${cidade.id}/inscricoes/${usuario.uid}` : null);
-  const [suporte, setSuporte] = useState<Suporte | null>(null);
+  const { dados: atual } = useBusca<Inscricao>(`/api/cidades/${cidade.id}/inscricao`, 0);
+  const suporte = verificarSuporte();
   const [categorias, setCategorias] = useState<CategoriaId[]>(cidade.categorias);
   const [todos, setTodos] = useState(true);
   const [escolhidos, setEscolhidos] = useState<string[]>([]);
@@ -31,14 +29,13 @@ export function Alertas() {
   const [ocupado, setOcupado] = useState<'salvar' | 'cancelar' | null>(null);
   const [erro, setErro] = useState('');
 
-  useEffect(() => void verificarSuporte().then(setSuporte), []);
   useEffect(() => {
     if (!atual) return;
     setCategorias(atual.categorias);
     setTodos(!atual.bairros.length);
     setEscolhidos(atual.bairros);
     setOficiais(atual.comunicados);
-    setPerguntas(atual.perguntas !== false);
+    setPerguntas(atual.perguntas);
   }, [atual]);
 
   const alternar = <T,>(l: T[], v: T) => (l.includes(v) ? l.filter((x) => x !== v) : [...l, v]);
@@ -49,11 +46,11 @@ export function Alertas() {
     if (!categorias.length && !oficiais && !perguntas) return setErro('Escolha pelo menos um tipo de aviso.');
     setOcupado('salvar');
     try {
-      const token = await pedirToken();
-      await salvarInscricao({ cidadeId: cidade.id, token, bairros: todos ? [] : escolhidos, categorias, comunicados: oficiais, perguntas });
+      const aparelho = await pedirAparelho(chaveAvisos);
+      await salvarInscricao({ cidadeId: cidade.id, aparelho, bairros: todos ? [] : escolhidos, categorias, comunicados: oficiais, perguntas });
       avisar('Pronto. Você será avisado neste aparelho.');
     } catch (e) {
-      setErro(e instanceof Error && e.constructor === Error ? e.message : mensagemErro(e));
+      setErro(mensagemErro(e));
     } finally {
       setOcupado(null);
     }
@@ -63,7 +60,7 @@ export function Alertas() {
     setOcupado('cancelar');
     try {
       await cancelarInscricao({ cidadeId: cidade.id });
-      await esquecerToken();
+      await esquecerAparelho();
       avisar('Avisos desligados neste aparelho.');
     } catch (e) {
       setErro(mensagemErro(e));
@@ -85,7 +82,6 @@ export function Alertas() {
         <div className="mt-4"><Recado>No iPhone, primeiro instale: toque em Compartilhar e depois em “Adicionar à Tela de Início”. Abra por lá e volte aqui.</Recado></div>
       )}
       {suporte === 'nao' && <div className="mt-4"><Recado>Este navegador não recebe notificações. Tente pelo Chrome, Edge ou Firefox.</Recado></div>}
-      {suporte === 'sem-configuracao' && <div className="mt-4"><Recado>As notificações ainda não foram ativadas neste site.</Recado></div>}
 
       {(suporte === 'ok' || atual) && (
         <>
@@ -131,7 +127,7 @@ export function Alertas() {
               <Botao onClick={cancelar} ocupado={ocupado === 'cancelar'} disabled={ocupado !== null}>Desligar</Botao>
             )}
           </div>
-          {USAR_EMULADOR && (
+          {AVISO_DE_MENTIRA && (
             <p className="mt-3 text-sm text-tinta-2">Ambiente de teste: a inscrição é gravada, mas nenhuma notificação sai de verdade.</p>
           )}
         </>

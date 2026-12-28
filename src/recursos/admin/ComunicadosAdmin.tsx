@@ -1,4 +1,3 @@
-import { Timestamp, addDoc, deleteDoc, limit, orderBy, query, updateDoc } from 'firebase/firestore';
 import { useState, type FormEvent } from 'react';
 import { CATEGORIAS, type CategoriaId } from '@shared/categorias';
 import { ROTULO_ORGAO, TIPOS_ORGAO, type ComId, type Comunicado, type TipoOrgao } from '@shared/tipos';
@@ -7,20 +6,19 @@ import { procurar } from '@/app/busca';
 import { diaHora, useAgora } from '@/app/tempo';
 import { useAvisar } from '@/componentes/Avisador';
 import { Botao, CAMPO, Campo, Espera, Recado, Vazio } from '@/componentes/basicos';
-import { mensagemErro } from '@/firebase/chamadas';
-import { col, documento, useConsulta } from '@/firebase/dados';
-import { useAdmin, useCidadeAdmin } from './Admin';
+import { apagarComunicado, salvarComunicado } from '@/servidor/acoes';
+import { useLista } from '@/servidor/dados';
+import { mensagemErro } from '@/servidor/pedir';
+import { useCidadeAdmin } from './Admin';
 import { Janela, Titulo } from './pecas';
 
 export function ComunicadosAdmin() {
   const { cidade } = useCidadeAdmin();
   const agora = useAgora();
-  const { dados, carregando } = useConsulta<Comunicado>(`admin/${cidade.id}/comunicados`, () =>
-    query(col<Comunicado>('cidades', cidade.id, 'comunicados'), orderBy('criadoEm', 'desc'), limit(100)),
-  );
+  const { dados, carregando } = useLista<ComId<Comunicado>>(`/api/painel/${cidade.id}/comunicados`);
   const [editando, setEditando] = useState<ComId<Comunicado> | 'novo' | null>(null);
   const situacao = (c: Comunicado) =>
-    !c.publicado ? 'Rascunho' : c.fimEm && c.fimEm.toMillis() < agora ? 'Vencido' : 'No ar';
+    !c.publicado ? 'Rascunho' : c.fimEm && c.fimEm < agora ? 'Vencido' : 'No ar';
   return (
     <>
       <Titulo
@@ -62,7 +60,6 @@ const paraCampo = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset()
 
 function Formulario({ atual, aoSair }: { atual: ComId<Comunicado> | null; aoSair: () => void }) {
   const { cidade, bairros } = useCidadeAdmin();
-  const { usuario } = useAdmin();
   const avisar = useAvisar();
   const [f, setF] = useState({
     titulo: atual?.titulo ?? '',
@@ -71,8 +68,8 @@ function Formulario({ atual, aoSair }: { atual: ComId<Comunicado> | null; aoSair
     orgaoTipo: atual?.orgaoTipo ?? ('concessionaria' as TipoOrgao),
     categoria: atual?.categoria ?? ('' as CategoriaId | ''),
     link: atual?.link ?? '',
-    inicio: paraCampo(atual?.inicioEm.toMillis() ?? Date.now()),
-    fim: atual?.fimEm ? paraCampo(atual.fimEm.toMillis()) : '',
+    inicio: paraCampo(atual?.inicioEm ?? Date.now()),
+    fim: atual?.fimEm ? paraCampo(atual.fimEm) : '',
     bairros: atual?.bairros ?? ([] as string[]),
   });
   const [erro, setErro] = useState('');
@@ -89,7 +86,9 @@ function Formulario({ atual, aoSair }: { atual: ComId<Comunicado> | null; aoSair
     if (f.link && !/^https:\/\/.{4,}/.test(f.link.trim())) return setErro('O link precisa começar com https://');
     if (!f.inicio) return setErro('Informe a data de início.');
     if (f.fim && new Date(f.fim) <= new Date(f.inicio)) return setErro('O fim precisa ser depois do início.');
-    const dados: Comunicado = {
+    const dados = {
+      id: atual?.id,
+      cidadeId: cidade.id,
       titulo: f.titulo.trim(),
       texto: f.texto.trim(),
       orgaoNome: f.orgaoNome.trim(),
@@ -98,15 +97,12 @@ function Formulario({ atual, aoSair }: { atual: ComId<Comunicado> | null; aoSair
       bairros: f.bairros,
       link: f.link.trim(),
       publicado,
-      inicioEm: Timestamp.fromDate(new Date(f.inicio)),
-      fimEm: f.fim ? Timestamp.fromDate(new Date(f.fim)) : null,
-      criadoPor: atual?.criadoPor ?? usuario.uid,
-      criadoEm: atual?.criadoEm ?? Timestamp.now(),
+      inicioEm: new Date(f.inicio).getTime(),
+      fimEm: f.fim ? new Date(f.fim).getTime() : null,
     };
     setOcupado(true);
     try {
-      if (atual) await updateDoc(documento('cidades', cidade.id, 'comunicados', atual.id), { ...dados });
-      else await addDoc(col<Comunicado>('cidades', cidade.id, 'comunicados'), dados);
+      await salvarComunicado(dados);
       avisar(publicado ? 'Comunicado no ar.' : 'Rascunho salvo.');
       aoSair();
     } catch (e) {
@@ -184,7 +180,7 @@ function Formulario({ atual, aoSair }: { atual: ComId<Comunicado> | null; aoSair
             className="ml-auto"
             onClick={async () => {
               try {
-                await deleteDoc(documento('cidades', cidade.id, 'comunicados', atual.id));
+                await apagarComunicado({ cidadeId: cidade.id, id: atual.id });
                 avisar('Comunicado excluído.');
                 aoSair();
               } catch (e) {

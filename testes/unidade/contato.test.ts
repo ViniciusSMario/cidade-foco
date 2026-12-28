@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cidade, contatos } from '../../scripts/cidades/sao-jose-do-rio-pardo';
+import { cidade, contatos } from '../../servidor/cidades/sao-jose-do-rio-pardo';
 import { emailValido, limparNomeBairro, linkTelefone } from '../../shared/texto';
 
 describe('telefones de quem resolve', () => {

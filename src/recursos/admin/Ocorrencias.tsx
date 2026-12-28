@@ -1,4 +1,3 @@
-import { limit, orderBy, query, where, type QueryConstraint } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { CATEGORIAS, ROTULO_GRAVIDADE, ROTULO_SITUACAO, type CategoriaId } from '@shared/categorias';
@@ -8,17 +7,17 @@ import {
   ROTULO_STATUS,
   STATUS,
   STATUS_ATIVOS,
-  type Autoria,
-  type Ocorrencia,
+  type ComId,
+  type DetalheAdmin,
+  type OcorrenciaAdmin,
   type StatusOcorrencia,
 } from '@shared/tipos';
 import { diaHora, haQuanto, useAgora } from '@/app/tempo';
 import { Botao, CAMPO, Campo, Espera, Recado, SeloStatus, Vazio } from '@/componentes/basicos';
 import { Losango } from '@/componentes/simbolos';
-import { urlFoto } from '@/firebase/conexao';
-import { col, useConsulta, useDocumento } from '@/firebase/dados';
+import { useBusca, useLista } from '@/servidor/dados';
+import { urlFoto } from '../ocorrencias/Detalhe';
 import { useCidadeAdmin } from './Admin';
-import { FotoPrivada } from './FotoPrivada';
 import { Janela, Titulo } from './pecas';
 import { AvisoNesteAparelho } from './RelatosNovos';
 import { useModerar } from './useModerar';
@@ -32,14 +31,6 @@ const VISOES = {
 } as const;
 type Visao = keyof typeof VISOES;
 
-const FILTRO: Record<Visao, QueryConstraint[]> = {
-  ativas: [where('status', 'in', STATUS_ATIVOS), orderBy('ultimoRelatoEm', 'desc')],
-  denunciadas: [where('denuncias', '>', 0), orderBy('denuncias', 'desc')],
-  ocultas: [where('visivel', '==', false)],
-  resolvidas: [where('status', '==', 'resolvida'), orderBy('resolvidaEm', 'desc')],
-  todas: [orderBy('criadaEm', 'desc')],
-};
-
 export function Ocorrencias() {
   const { cidade, bairros } = useCidadeAdmin();
   const agora = useAgora();
@@ -50,9 +41,7 @@ export function Ocorrencias() {
   const [params, setParams] = useSearchParams();
   const abertaId = params.get('ocorrencia');
   const setAbertaId = (id: string | null) => setParams(id ? { ocorrencia: id } : {}, { replace: true });
-  const { dados, carregando, erro } = useConsulta<Ocorrencia>(`admin/${cidade.id}/${visao}`, () =>
-    query(col<Ocorrencia>('cidades', cidade.id, 'ocorrencias'), ...FILTRO[visao], limit(300)),
-  );
+  const { dados, carregando, erro } = useLista<ComId<OcorrenciaAdmin>>(`/api/painel/${cidade.id}/ocorrencias?visao=${visao}`);
   const itens = dados.filter((o) => (!categoria || o.categoria === categoria) && (!bairro || o.bairroId === bairro));
 
   return (
@@ -129,9 +118,8 @@ const Selo = ({ children }: { children: React.ReactNode }) => (
 
 function Moderar({ id, aoSair }: { id: string; aoSair: () => void }) {
   const { cidade, bairros } = useCidadeAdmin();
-  const base = `cidades/${cidade.id}/ocorrencias/${id}`;
-  const { dados: o, carregando } = useDocumento<Ocorrencia>(base);
-  const { dados: autoria } = useDocumento<Autoria>(`${base}/privado/autoria`);
+  const { dados, carregando } = useBusca<DetalheAdmin>(`/api/painel/${cidade.id}/ocorrencia?id=${encodeURIComponent(id)}`);
+  const o = dados?.ocorrencia;
   const { moderar, ocupado } = useModerar(cidade.id);
   const [status, setStatus] = useState<StatusOcorrencia>('aberta');
   const [nota, setNota] = useState('');
@@ -149,7 +137,8 @@ function Moderar({ id, aoSair }: { id: string; aoSair: () => void }) {
   }, [o?.status, o?.descricao, o?.bairroId]);
 
   if (carregando) return <Espera />;
-  if (!o) return <Vazio titulo="Esta ocorrência foi excluída" />;
+  if (!dados || !o) return <Vazio titulo="Esta ocorrência foi excluída" />;
+  const { autoria } = dados;
   const mexendo = ocupado !== '';
   return (
     <div className="space-y-6">
@@ -165,13 +154,13 @@ function Moderar({ id, aoSair }: { id: string; aoSair: () => void }) {
         </div>
       </div>
 
-      {(autoria?.fotosPendentes.length ?? 0) > 0 && (
+      {autoria.fotosPendentes.length > 0 && (
         <section>
           <h3 className="font-extrabold">Fotos a analisar</h3>
           <ul className="mt-2 grid gap-3 min-[26rem]:grid-cols-2">
-            {autoria!.fotosPendentes.map((f) => (
+            {autoria.fotosPendentes.map((f) => (
               <li key={f.caminho}>
-                <FotoPrivada cidadeId={cidade.id} ocorrenciaId={id} foto={f} className="aspect-4/3 w-full rounded-lg object-cover" />
+                <img src={urlFoto(f.caminho)} alt="Foto enviada no relato" className="aspect-4/3 w-full rounded-lg bg-fundo object-cover" />
                 <div className="mt-1.5 flex gap-1.5">
                   <Botao tom="escuro" className="flex-1 !px-2" disabled={mexendo} onClick={() => moderar(id, { tipo: 'foto', caminho: f.caminho, aprovar: true }, 'Foto publicada.')}>Aprovar</Botao>
                   <Botao className="flex-1 !px-2" disabled={mexendo} onClick={() => moderar(id, { tipo: 'foto', caminho: f.caminho, aprovar: false }, 'Foto recusada e apagada.')}>Recusar</Botao>
@@ -187,11 +176,7 @@ function Moderar({ id, aoSair }: { id: string; aoSair: () => void }) {
           <ul className="mt-2 grid grid-cols-3 gap-3">
             {o.fotos.map((f) => (
               <li key={f.caminho}>
-                {f.caminho.startsWith('publico/') ? (
-                  <img src={urlFoto(f.caminho)} alt="Foto publicada" className="aspect-square w-full rounded-lg object-cover" />
-                ) : (
-                  <FotoPrivada cidadeId={cidade.id} ocorrenciaId={id} foto={f} className="aspect-square w-full rounded-lg object-cover" />
-                )}
+                <img src={urlFoto(f.caminho)} alt="Foto do relato" className="aspect-square w-full rounded-lg bg-fundo object-cover" />
                 <Botao tom="discreto" className="w-full !px-1 text-sm" disabled={mexendo} onClick={() => moderar(id, { tipo: 'removerFoto', caminho: f.caminho }, 'Foto apagada.')}>Apagar</Botao>
               </li>
             ))}
@@ -235,11 +220,11 @@ function Moderar({ id, aoSair }: { id: string; aoSair: () => void }) {
         <Botao type="submit" ocupado={ocupado === `${id}:editar`} disabled={mexendo || (descricao === o.descricao && bairroId === o.bairroId)}>Salvar correção</Botao>
       </form>
 
-      {(autoria?.denuncias.length ?? 0) > 0 && (
+      {autoria.denuncias.length > 0 && (
         <section className="border-t border-linha pt-5">
           <h3 className="font-extrabold">Denúncias</h3>
           <ul className="mt-1 list-disc pl-5">
-            {autoria!.denuncias.map((d) => <li key={d.uid}>{d.motivo} <span className="text-sm text-tinta-2">({diaHora(d.em)})</span></li>)}
+            {autoria.denuncias.map((d, i) => <li key={i}>{d.motivo} <span className="text-sm text-tinta-2">({diaHora(d.em)})</span></li>)}
           </ul>
         </section>
       )}
@@ -249,7 +234,7 @@ function Moderar({ id, aoSair }: { id: string; aoSair: () => void }) {
           <Botao disabled={mexendo} onClick={() => moderar(id, { tipo: 'visibilidade', visivel: !o.visivel }, o.visivel ? 'Relato oculto do público.' : 'Relato visível de novo.')}>
             {o.visivel ? 'Ocultar do público' : 'Mostrar ao público'}
           </Botao>
-          <Botao tom="perigo" disabled={mexendo} onClick={() => setConfirmar('bloquear')}>Suspender quem relatou</Botao>
+          {autoria.temAutor && <Botao tom="perigo" disabled={mexendo} onClick={() => setConfirmar('bloquear')}>Suspender quem relatou</Botao>}
           <Botao tom="perigo" disabled={mexendo} onClick={() => setConfirmar('excluir')}>Excluir</Botao>
         </div>
         {confirmar && (

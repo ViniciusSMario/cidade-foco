@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
-import { defineConfig } from 'vitest/config';
+import { defineConfig } from 'vite';
 
 const pasta = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const alias = { '@shared': pasta('./shared'), '@': pasta('./src') };
@@ -43,12 +43,8 @@ export default defineConfig({
     port: 5190,
     strictPort: true,
     host: '127.0.0.1',
-    // No Windows, vigiar estas pastas impede os emuladores de salvar os dados ao sair
-    watch: {
-      ignored: ['**/.dados-emulador/**', '**/firebase-export-*/**', '**/.teste-hosting/**', '**/.ferramentas/**', '**/functions/**', '**/dist/**'],
-    },
-    // Card do WhatsApp e resposta da notificação vêm das funções, pelo emulador do Hosting
-    proxy: { '/cartao': 'http://127.0.0.1:5055', '/responder': 'http://127.0.0.1:5055' },
+    watch: { ignored: ['**/.dados/**', '**/.dados-emulador/**', '**/pronto/**', 'servidor/**', '**/dist/**'] },
+    proxy: Object.fromEntries(['/api', '/fotos', '/cartao'].map((c) => [c, 'http://127.0.0.1:5111'])),
   },
   build: {
     target: 'es2022',
@@ -58,26 +54,11 @@ export default defineConfig({
         // Bibliotecas mudam pouco: em arquivos próprios, continuam em cache quando o site é atualizado
         codeSplitting: {
           groups: [
-            { name: 'firebase', test: /node_modules[\\/]@?firebase/ },
             { name: 'mapa', test: /node_modules[\\/](leaflet|react-leaflet|@react-leaflet)/ },
             { name: 'react', test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/ },
           ],
         },
       },
     },
-  },
-  test: {
-    projects: [
-      { resolve: { alias }, test: { name: 'unidade', include: ['testes/unidade/**/*.test.ts'] } },
-      {
-        resolve: { alias },
-        test: {
-          name: 'integracao',
-          include: ['testes/integracao/**/*.test.ts'],
-          testTimeout: 60_000,
-          hookTimeout: 90_000,
-        },
-      },
-    ],
   },
 });

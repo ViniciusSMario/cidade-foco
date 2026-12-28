@@ -1,21 +1,20 @@
-import type { TokenMessage } from 'firebase-admin/messaging';
-import { Timestamp } from 'firebase-admin/firestore';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { perguntarParadas } from '../../functions/src/agendadas/perguntas';
-import { HOSTING, aquecer, criarCidade, db, fecharTudo, ler, pessoa } from './apoio';
+import type { Envio } from '../../servidor/base/avisos';
+import { perguntarParadas } from '../../servidor/tarefas/perguntas';
+import { aparelhoFalso, banco, criarCidade, fecharTudo, ler, navegador, pessoa, Recusa, type Pessoa } from './apoio';
 
 const C = 'cidade-perguntas';
 const H = 3_600_000;
-type Pessoa = Awaited<ReturnType<typeof pessoa>>;
 
-beforeAll(() =>
-  Promise.all([criarCidade(C), aquecer('registrarOcorrencia', 'confirmarOcorrencia', 'salvarInscricao', 'responderPergunta')]),
-);
+beforeAll(() => criarCidade(C));
 afterAll(fecharTudo);
 
-const token = (p: Pessoa) => `aparelho-${p.uid}`.padEnd(30, '0');
-const ligar = (p: Pessoa, perguntas = true) =>
-  p.chamar('salvarInscricao', { token: token(p), bairros: [], categorias: perguntas ? [] : ['agua'], comunicados: false, perguntas });
+const aparelhos = new Map<Pessoa, ReturnType<typeof aparelhoFalso>>();
+const endereco = (p: Pessoa) => aparelhos.get(p)!.endpoint;
+const ligar = (p: Pessoa, perguntas = true) => {
+  aparelhos.set(p, aparelhos.get(p) ?? aparelhoFalso('p'));
+  return p.chamar('salvarInscricao', { aparelho: aparelhos.get(p), bairros: [], categorias: perguntas ? [] : ['agua'], comunicados: false, perguntas });
+};
 const gente = async (n: number) => {
   const l = await Promise.all(Array.from({ length: n }, () => pessoa(C)));
   await Promise.all(l.map((p) => ligar(p)));
@@ -23,28 +22,25 @@ const gente = async (n: number) => {
 };
 /** Como se o relato e as respostas tivessem sido feitos horas atrás. */
 const envelhecer = async (id: string, horas: number) => {
-  const antes = Timestamp.fromMillis(Date.now() - horas * H);
-  const oc = db.doc(`cidades/${C}/ocorrencias/${id}`);
-  await oc.update({ ultimoRelatoEm: antes, perguntarEm: Timestamp.fromMillis(Date.now() - 1000), perguntadaEm: null });
-  for (const d of (await oc.collection('confirmacoes').get()).docs) await d.ref.update({ em: antes });
+  const antes = Math.round(Date.now() - horas * H);
+  await banco.mudar('UPDATE ocorrencias SET ultimo_relato_em = ?, perguntar_em = ?, perguntada_em = NULL WHERE id = ?', [antes, Date.now() - 1000, id]);
+  await banco.mudar('UPDATE confirmacoes SET em = ? WHERE ocorrencia_id = ?', [antes, id]);
 };
 /** Roda a tarefa e devolve só as notificações deste relato: outros arquivos de teste usam o mesmo banco. */
-const rodada = async (id: string, sumiu: (t: string) => boolean = () => false) => {
-  const enviadas: TokenMessage[] = [];
+const rodada = async (id: string, sumiu: (endereco: string) => boolean = () => false) => {
+  const enviadas: Envio[] = [];
   await perguntarParadas(Date.now(), async (m) => {
     enviadas.push(...m);
-    return m.map((x) => sumiu(x.token));
+    return m.map((x) => sumiu(x.aparelho.endpoint));
   });
-  return enviadas.filter((m) => m.data!.caminho.endsWith(id));
+  return enviadas.filter((m) => m.dados.caminho.endsWith(id));
 };
-const responder = async (chave: string, voto: string) => {
-  const r = await fetch(`${HOSTING}/responder`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ chave, voto }),
-  });
-  return { http: r.status, ...((await r.json()) as { status?: string; faltam?: number; relatos?: number; mensagem?: string }) };
-};
+/** O botão da notificação: sai do service worker, sem depender de cookie. */
+const responder = (chave: string, voto: string) =>
+  navegador()
+    .enviar<{ status: string; faltam: number; relatos: number }>('responderPergunta', { chave, voto })
+    .then((r) => ({ http: 200, ...r }))
+    .catch((e: Recusa) => ({ http: e.status }));
 
 describe('"já voltou?"', () => {
   it('chega só a quem relatou, não respondeu e aceita perguntas, uma vez por rodada', async () => {
@@ -56,19 +52,21 @@ describe('"já voltou?"', () => {
     await caio.votar(id, 'resolvido');
 
     const m = await rodada(id);
-    expect(m.map((x) => x.token).sort()).toEqual([token(ana), token(beto)].sort());
-    expect(m.some((x) => x.token === token(curioso))).toBe(false);
-    expect(m[0].data).toMatchObject({
+    expect(m.map((x) => x.aparelho.endpoint).sort()).toEqual([endereco(ana), endereco(beto)].sort());
+    expect(m.some((x) => x.aparelho.endpoint === endereco(curioso))).toBe(false);
+    expect(m[0].dados).toMatchObject({
       titulo: 'A água já voltou?',
       corpo: 'Falta de água, Bairro 0. 1 pessoa já disse que sim.',
       sim: 'A água voltou',
       nao: 'Ainda não',
     });
-    expect(JSON.stringify(m[0].data)).not.toContain(ana.uid);
+    expect(JSON.stringify(m[0].dados)).not.toContain(ana.uid());
     // A chave em si nunca fica no banco
-    expect((await db.doc(`perguntas/${m[0].data!.chave}`).get()).exists).toBe(false);
+    const guardadas = await banco.linhas<{ hash: string }>('SELECT hash FROM perguntas WHERE ocorrencia_id = ?', [id]);
+    expect(guardadas).toHaveLength(2);
+    expect(guardadas.map((g) => g.hash)).not.toContain(m[0].dados.chave);
     expect(await rodada(id)).toHaveLength(0);
-    expect((await ler(C, id))!.perguntarEm.toMillis()).toBeGreaterThan(Date.now() + 2 * H);
+    expect((await ler(C, id))!.perguntarEm).toBeGreaterThan(Date.now() + 2 * H);
   });
 
   it('"voltou" pelo botão da notificação fecha o relato, e a chave vale uma vez', async () => {
@@ -76,9 +74,9 @@ describe('"já voltou?"', () => {
     const { ocorrenciaId: id } = await ana.registrar({ categoria: 'energia', bairroId: 'b1' });
     await envelhecer(id, 4);
     const [m] = await rodada(id);
-    expect(await responder(m.data!.chave, 'resolvido')).toMatchObject({ http: 200, status: 'resolvida', faltam: 0 });
+    expect(await responder(m.dados.chave, 'resolvido')).toMatchObject({ http: 200, status: 'resolvida', faltam: 0 });
     expect((await ler(C, id))!.status).toBe('resolvida');
-    expect((await responder(m.data!.chave, 'continua')).http).toBe(410);
+    expect((await responder(m.dados.chave, 'continua')).http).toBe(404);
   });
 
   it('"ainda não" renova o prazo sem contar a pessoa de novo', async () => {
@@ -86,10 +84,10 @@ describe('"já voltou?"', () => {
     const { ocorrenciaId: id } = await ana.registrar({ categoria: 'agua', bairroId: 'b2' });
     await envelhecer(id, 7);
     const [m] = await rodada(id);
-    expect(await responder(m.data!.chave, 'continua')).toMatchObject({ http: 200, status: 'aberta', relatos: 1 });
+    expect(await responder(m.dados.chave, 'continua')).toMatchObject({ http: 200, status: 'aberta', relatos: 1 });
     const oc = (await ler(C, id))!;
-    expect(oc.ultimoRelatoEm.toMillis()).toBeGreaterThan(Date.now() - 60_000);
-    expect(oc.perguntarEm.toMillis()).toBeGreaterThan(Date.now() + 5.9 * H);
+    expect(oc.ultimoRelatoEm).toBeGreaterThan(Date.now() - 60_000);
+    expect(oc.perguntarEm).toBeGreaterThan(Date.now() + 5.9 * H);
   });
 
   it('um "voltou" de vizinho adianta a pergunta aos outros, sem repetir se ele mudar de ideia', async () => {
@@ -104,7 +102,7 @@ describe('"já voltou?"', () => {
     await caio.votar(id, 'resolvido');
     expect(await rodada(id)).toHaveLength(0);
     // Quem responde completa a conta e fecha
-    expect(await responder(m[0].data!.chave, 'resolvido')).toMatchObject({ status: 'resolvida' });
+    expect(await responder(m[0].dados.chave, 'resolvido')).toMatchObject({ status: 'resolvida' });
   });
 
   it('não pergunta sobre relato oculto, nem prestes a encerrar por prazo', async () => {
@@ -112,7 +110,7 @@ describe('"já voltou?"', () => {
     const a = await ana.registrar({ categoria: 'agua', bairroId: 'b4' });
     const b = await ana.registrar({ categoria: 'agua', bairroId: 'b5' });
     await envelhecer(a.ocorrenciaId, 7);
-    await db.doc(`cidades/${C}/ocorrencias/${a.ocorrenciaId}`).update({ visivel: false });
+    await banco.mudar('UPDATE ocorrencias SET visivel = 0 WHERE id = ?', [a.ocorrenciaId]);
     await envelhecer(b.ocorrenciaId, 24.2);
     expect(await rodada(a.ocorrenciaId)).toHaveLength(0);
     expect(await rodada(b.ocorrenciaId)).toHaveLength(0);
@@ -122,26 +120,24 @@ describe('"já voltou?"', () => {
     const [ana] = await gente(1);
     const { ocorrenciaId: id } = await ana.registrar({ categoria: 'agua', bairroId: 'b6' });
     await envelhecer(id, 7);
-    expect(await rodada(id, (t) => t === token(ana))).toHaveLength(1);
-    expect((await db.doc(`cidades/${C}/inscricoes/${ana.uid}`).get()).exists).toBe(false);
+    expect(await rodada(id, (e) => e === endereco(ana))).toHaveLength(1);
+    expect(await ana.ler(`/api/cidades/${C}/inscricao`)).toBeNull();
   });
 
   it('recusa chave inventada, voto estranho, chave vencida e quem foi bloqueado', async () => {
-    expect((await responder('x'.repeat(43), 'resolvido')).http).toBe(410);
-    expect((await responder('curta', 'resolvido')).http).toBe(410);
-    expect((await fetch(`${HOSTING}/responder`)).status).toBe(405);
+    expect((await responder('x'.repeat(43), 'resolvido')).http).toBe(404);
+    expect((await responder('curta', 'resolvido')).http).toBe(400);
 
     const [ana] = await gente(1);
     const { ocorrenciaId: id } = await ana.registrar({ categoria: 'agua', bairroId: 'b7' });
     await envelhecer(id, 7);
     const [m] = await rodada(id);
-    expect((await responder(m.data!.chave, 'apagar')).http).toBe(410);
-    await db.doc(`cidades/${C}/bloqueados/${ana.uid}`).set({ em: Timestamp.now() });
-    expect((await responder(m.data!.chave, 'resolvido')).http).toBe(403);
-    await db.doc(`cidades/${C}/bloqueados/${ana.uid}`).delete();
-    const minhas = await db.collection('perguntas').where('uid', '==', ana.uid).get();
-    await minhas.docs[0].ref.update({ expiraEm: Timestamp.fromMillis(Date.now() - 1000) });
-    expect((await responder(m.data!.chave, 'resolvido')).http).toBe(410);
+    expect((await responder(m.dados.chave, 'apagar')).http).toBe(400);
+    await banco.mudar('INSERT INTO bloqueados (cidade_id, uid, ocorrencia_id, por, em, apagar_em) VALUES (?)', [[C, ana.uid(), id, 'x', Date.now(), Date.now() + H]]);
+    expect((await responder(m.dados.chave, 'resolvido')).http).toBe(403);
+    await banco.mudar('DELETE FROM bloqueados WHERE uid = ?', [ana.uid()]);
+    await banco.mudar('UPDATE perguntas SET expira_em = ? WHERE uid = ?', [Date.now() - 1000, ana.uid()]);
+    expect((await responder(m.dados.chave, 'resolvido')).http).toBe(404);
     expect((await ler(C, id))!.status).toBe('aberta');
   });
 });

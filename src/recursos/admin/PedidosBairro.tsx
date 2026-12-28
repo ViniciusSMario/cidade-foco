@@ -1,21 +1,15 @@
-import { deleteDoc, limit, orderBy, query } from 'firebase/firestore';
 import { useState } from 'react';
 import { plural } from '@shared/texto';
 import type { ComId, PedidoBairro } from '@shared/tipos';
 import { haQuanto, useAgora } from '@/app/tempo';
 import { Botao, Recado } from '@/componentes/basicos';
-import { mensagemErro } from '@/firebase/chamadas';
-import { col, documento, useConsulta } from '@/firebase/dados';
-
-const MAX_PEDIDOS = 50;
+import { apagarPedidoBairro } from '@/servidor/acoes';
+import { useLista } from '@/servidor/dados';
+import { mensagemErro } from '@/servidor/pedir';
 
 /** Bairros que os moradores não acharam na lista, os mais pedidos primeiro. */
 export const usePedidosBairro = (cidadeId: string | undefined) =>
-  useConsulta<PedidoBairro>(cidadeId ? `admin/${cidadeId}/pedidosBairro` : null, () =>
-    query(col<PedidoBairro>('cidades', cidadeId!, 'pedidosBairro'), orderBy('pedidos', 'desc'), limit(MAX_PEDIDOS)),
-  ).dados;
-
-export const apagarPedido = (cidadeId: string, id: string) => deleteDoc(documento('cidades', cidadeId, 'pedidosBairro', id));
+  useLista<ComId<PedidoBairro>>(cidadeId ? `/api/painel/${cidadeId}/pedidos-bairro` : null, 60_000).dados;
 
 export function PedidosBairro({ cidadeId, aoCadastrar }: { cidadeId: string; aoCadastrar: (p: ComId<PedidoBairro>) => void }) {
   const pedidos = usePedidosBairro(cidadeId);
@@ -36,7 +30,7 @@ export function PedidosBairro({ cidadeId, aoCadastrar }: { cidadeId: string; aoC
             </span>
             <span className="flex gap-2">
               <Botao onClick={() => aoCadastrar(p)}>Cadastrar</Botao>
-              <Botao tom="discreto" onClick={() => { setErro(''); apagarPedido(cidadeId, p.id).catch((e) => setErro(mensagemErro(e))); }}>Descartar</Botao>
+              <Botao tom="discreto" onClick={() => { setErro(''); apagarPedidoBairro({ cidadeId, id: p.id }).catch((e) => setErro(mensagemErro(e))); }}>Descartar</Botao>
             </span>
           </li>
         ))}

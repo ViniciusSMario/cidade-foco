@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { DIAS_PEDIDO_BAIRRO } from '@shared/regras';
 import { useCidade } from '@/app/CidadeProvedor';
-import { useContatos } from '@/componentes/Telefones';
 import { ListaPrivacidade } from './Privacidade';
 import { LINK, PAGINA_DE_TEXTO } from './estilo';
 
@@ -15,8 +14,8 @@ const Lista = ({ children }: { children: ReactNode }) => (
 );
 
 export function Termos() {
-  const { cidade } = useCidade();
-  const temTelefones = useContatos(cidade.id).length > 0;
+  const { cidade, contatos } = useCidade();
+  const temTelefones = contatos.length > 0;
   return (
     <div className={PAGINA_DE_TEXTO}>
       <header>

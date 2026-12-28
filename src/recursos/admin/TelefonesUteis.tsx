@@ -1,19 +1,19 @@
-import { deleteDoc, doc, setDoc } from 'firebase/firestore';
 import { useState } from 'react';
 import { CATEGORIAS, CATEGORIAS_IDS } from '@shared/categorias';
 import { linkTelefone } from '@shared/texto';
 import type { ComId, Contato } from '@shared/tipos';
 import { useAvisar } from '@/componentes/Avisador';
 import { Botao, CAMPO, Campo, Recado } from '@/componentes/basicos';
-import { mensagemErro } from '@/firebase/chamadas';
-import { useContatos } from '@/componentes/Telefones';
-import { col, documento } from '@/firebase/dados';
+import { emOrdem } from '@/componentes/Telefones';
+import { apagarContato, salvarContato } from '@/servidor/acoes';
+import { useLista } from '@/servidor/dados';
+import { mensagemErro } from '@/servidor/pedir';
 import { useCidadeAdmin } from './Admin';
 import { Janela } from './pecas';
 
 export function TelefonesUteis() {
   const { cidade } = useCidadeAdmin();
-  const contatos = useContatos(cidade.id);
+  const contatos = emOrdem(useLista<ComId<Contato>>(`/api/painel/${cidade.id}/contatos`).dados);
   const [editando, setEditando] = useState<ComId<Contato> | 'novo' | null>(null);
   return (
     <section className="mt-10 max-w-xl">
@@ -49,7 +49,7 @@ function Formulario({ atual, aoSair }: { atual: ComId<Contato> | null; aoSair: (
   const [erro, setErro] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const mudar = (m: Partial<Contato>) => setF((x) => ({ ...x, ...m }));
-  const gravar = async (gravacao: () => Promise<void>, recado: string) => {
+  const gravar = async (gravacao: () => Promise<unknown>, recado: string) => {
     setErro('');
     setOcupado(true);
     try {
@@ -69,8 +69,7 @@ function Formulario({ atual, aoSair }: { atual: ComId<Contato> | null; aoSair: (
         const c = { ...f, nome: f.nome.trim(), telefone: f.telefone.trim(), sobre: f.sobre.trim() };
         if (c.nome.length < 2) return setErro('Escreva de quem é o telefone.');
         if (!linkTelefone(c.telefone)) return setErro('Confira o telefone. Escreva com o DDD, como (19) 3682-0000.');
-        const ref = atual ? documento<Contato>('cidades', cidade.id, 'contatos', atual.id) : doc(col<Contato>('cidades', cidade.id, 'contatos'));
-        void gravar(() => setDoc(ref, c), 'Telefone salvo.');
+        void gravar(() => salvarContato({ ...c, id: atual?.id, cidadeId: cidade.id }), 'Telefone salvo.');
       }}
     >
       <Campo rotulo="Nome">
@@ -101,7 +100,7 @@ function Formulario({ atual, aoSair }: { atual: ComId<Contato> | null; aoSair: (
       <div className="flex flex-wrap gap-2">
         <Botao type="submit" tom="principal" ocupado={ocupado}>Salvar telefone</Botao>
         {atual && (
-          <Botao tom="perigo" disabled={ocupado} onClick={() => void gravar(() => deleteDoc(documento('cidades', cidade.id, 'contatos', atual.id)), 'Telefone retirado.')}>Retirar</Botao>
+          <Botao tom="perigo" disabled={ocupado} onClick={() => void gravar(() => apagarContato({ cidadeId: cidade.id, id: atual.id }), 'Telefone retirado.')}>Retirar</Botao>
         )}
       </div>
     </form>

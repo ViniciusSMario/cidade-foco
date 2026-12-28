@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { pngDoSvg, svgCartao } from '../../functions/src/paginas/desenho';
+import { pngDoSvg, svgCartao } from '../../servidor/paginas/desenho';
 import type { Ocorrencia } from '../../shared/tipos';
 
-const instante = (ms: number) => ({ toMillis: () => ms });
 const oc = (relatos: number) =>
-  ({ categoria: 'agua', status: 'aberta', bairroNome: 'Centro', relatos, atualizadaEm: instante(1_798_000_000_000) }) as Ocorrencia;
+  ({ categoria: 'agua', status: 'aberta', bairroNome: 'Centro', relatos, atualizadaEm: 1_798_000_000_000 }) as unknown as Ocorrencia;
 const card = (relatos: number) => pngDoSvg(svgCartao(oc(relatos), { nome: 'São José do Rio Pardo', uf: 'SP' }));
 
 describe('imagem de compartilhamento', () => {

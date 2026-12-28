@@ -1,9 +1,8 @@
-import { orderBy, query, where } from 'firebase/firestore';
 import { MINUTOS_MESMA_VISITA, diaBrasilia } from '@shared/regras';
 import { plural } from '@shared/texto';
 import type { VisitasDoDia } from '@shared/tipos';
 import { Espera, Recado, Vazio } from '@/componentes/basicos';
-import { col, useConsulta } from '@/firebase/dados';
+import { useLista } from '@/servidor/dados';
 import { Barras, DIA, Dado, GRADE_DADOS, dividir } from './graficos';
 
 const meioDia = (dia: string) => Date.parse(`${dia}T12:00:00-03:00`);
@@ -11,9 +10,7 @@ const numero = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits:
 
 /** O site está sendo usado? Só somas por dia, vistas apenas por quem administra. */
 export function Visitas({ cidadeId, inicio, dias }: { cidadeId: string; inicio: number; dias: number }) {
-  const { dados, carregando, erro } = useConsulta<VisitasDoDia>(`admin/${cidadeId}/visitas/${dias}`, () =>
-    query(col<VisitasDoDia>('cidades', cidadeId, 'visitas'), where('dia', '>=', diaBrasilia(inicio)), orderBy('dia')),
-  );
+  const { dados, carregando, erro } = useLista<VisitasDoDia>(`/api/painel/${cidadeId}/visitas?desde=${diaBrasilia(inicio)}`, 60_000);
   const soma = (campo: 'visitas' | 'aparelhos' | 'novos') => dados.reduce((s, d) => s + d[campo], 0);
   const visitas = soma('visitas');
   const aparelhos = soma('aparelhos');

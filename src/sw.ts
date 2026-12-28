@@ -1,7 +1,9 @@
 /// <reference lib="webworker" />
 import { clientsClaim } from 'workbox-core';
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
+import { ExpirationPlugin } from 'workbox-expiration';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
+import { NetworkFirst } from 'workbox-strategies';
 import type { ConfirmarResposta, ResponderEntrada } from '@shared/tipos';
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: (string | { url: string; revision: string | null })[] };
@@ -10,7 +12,12 @@ void self.skipWaiting();
 clientsClaim();
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/cartao\//, /^\/__\//] }));
+registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/(api|cartao|fotos)\//] }));
+// O mapa da cidade, e só ele, fica guardado para abrir sem internet. Nada do painel nem do que a pessoa respondeu.
+registerRoute(
+  ({ url }) => /^\/api\/cidades\/[^/]+\/mapa$/.test(url.pathname),
+  new NetworkFirst({ cacheName: 'mapa', networkTimeoutSeconds: 8, plugins: [new ExpirationPlugin({ maxEntries: 3 })] }),
+);
 
 interface Aviso {
   titulo?: string;
@@ -32,7 +39,7 @@ const mostrar = (titulo: string, o: OpcoesAviso) =>
 self.addEventListener('push', (e) => {
   let d: Aviso = {};
   try {
-    d = (e.data?.json() as { data?: Aviso })?.data ?? {};
+    d = (e.data?.json() as Aviso | null) ?? {};
   } catch {
     /* mensagem fora do formato: mostra o texto padrão */
   }
@@ -71,7 +78,7 @@ async function responder(d: Aviso, voto: ResponderEntrada['voto']): Promise<void
   let titulo: string;
   let corpo: string;
   try {
-    const r = await fetch('/responder', {
+    const r = await fetch('/api/responderPergunta', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ chave: d.chave, voto } satisfies Partial<ResponderEntrada>),

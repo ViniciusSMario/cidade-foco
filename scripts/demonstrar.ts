@@ -1,28 +1,33 @@
 /**
- * Relatos de mentira, SÓ no emulador, criados pelas mesmas funções que os moradores usam.
+ * Relatos de mentira, SÓ neste computador, criados pelo mesmo caminho que os moradores usam.
  *   npm run demo
  */
-import { deleteApp, initializeApp } from 'firebase/app';
-import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
-import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import type { ConfirmarEntrada, RegistrarEntrada, RegistrarResposta } from '../shared/tipos';
-import { PROJETO_DEMO } from './comum.mjs';
+import { DEV, esperarServidor } from './comum.mjs';
 
 const cidadeId = 'sao-jose-do-rio-pardo';
+await esperarServidor(DEV.servidor, 3).catch(() => {
+  console.error('Ligue primeiro o ambiente de teste, em outra janela: npm run dev');
+  process.exit(1);
+});
 
-async function morador(n: number) {
-  const app = initializeApp({ projectId: PROJETO_DEMO, apiKey: 'emulador' }, `morador-${n}`);
-  const auth = getAuth(app);
-  connectAuthEmulator(auth, 'http://127.0.0.1:9109', { disableWarnings: true });
-  await signInAnonymously(auth);
-  const f = getFunctions(app, 'southamerica-east1');
-  connectFunctionsEmulator(f, '127.0.0.1', 5111);
+/** Cada um guarda o próprio cookie, como um aparelho. */
+function morador() {
+  let cookie = '';
+  const enviar = async <R>(acao: string, dados: object): Promise<R> => {
+    const r = await fetch(`http://127.0.0.1:${DEV.servidor}/api/${acao}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ cidadeId, ...dados }),
+    });
+    cookie = r.headers.getSetCookie()[0]?.split(';')[0] ?? cookie;
+    const corpo = (await r.json()) as R & { mensagem?: string };
+    if (!r.ok) throw new Error(`${acao}: ${corpo.mensagem}`);
+    return corpo;
+  };
   return {
-    app,
-    registrar: async (e: Omit<RegistrarEntrada, 'cidadeId'>) =>
-      (await httpsCallable<RegistrarEntrada, RegistrarResposta>(f, 'registrarOcorrencia')({ cidadeId, ...e })).data,
-    confirmar: (ocorrenciaId: string, voto: ConfirmarEntrada['voto']) =>
-      httpsCallable<ConfirmarEntrada>(f, 'confirmarOcorrencia')({ cidadeId, ocorrenciaId, voto }),
+    registrar: (e: Omit<RegistrarEntrada, 'cidadeId'>) => enviar<RegistrarResposta>('registrarOcorrencia', e),
+    confirmar: (ocorrenciaId: string, voto: ConfirmarEntrada['voto']) => enviar('confirmarOcorrencia', { ocorrenciaId, voto }),
   };
 }
 
@@ -41,7 +46,7 @@ const relatos: { e: Omit<RegistrarEntrada, 'cidadeId'>; mais: number; resolver?:
   { e: { categoria: 'buracos', bairroId: 'vila-pereira', gravidade: 'moderada', local: { lat: -21.5951, lng: -46.8821 } }, mais: 2, resolver: true },
 ];
 
-const gente = await Promise.all(Array.from({ length: 16 }, (_, i) => morador(i)));
+const gente = Array.from({ length: 16 }, morador);
 for (const [i, r] of relatos.entries()) {
   const autor = gente[i % gente.length];
   const res = await autor.registrar({ ...r.e, ehOutroProblema: true });
@@ -50,5 +55,3 @@ for (const [i, r] of relatos.entries()) {
   if (r.resolver) for (const g of outros.slice(0, 2)) await g.confirmar(res.ocorrenciaId, 'resolvido');
   console.log(`${res.resultado}: ${r.e.categoria} em ${r.e.bairroId}, +${r.mais}${r.resolver ? ', resolvido' : ''}`);
 }
-await Promise.all(gente.map((g) => deleteApp(g.app)));
-process.exit(0);

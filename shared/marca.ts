@@ -1,5 +1,5 @@
 /**
- * A logo, em vetor. Fonte única do site, do painel, dos ícones (functions/icones.mjs) e das imagens de compartilhamento.
+ * A logo, em vetor. Fonte única do site, do painel, dos ícones (scripts/icones.mjs) e das imagens de compartilhamento.
  * As letras foram contornadas da arte original; não são texto, então não dependem de fonte instalada.
  */
 export const NOME = 'Cidade InFoco';

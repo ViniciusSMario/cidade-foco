@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { CATEGORIAS } from '@shared/categorias';
 import { devePerguntar } from '@shared/regras';
 import { plural } from '@shared/texto';
@@ -8,11 +8,11 @@ import { haQuanto, useAgora } from '@/app/tempo';
 import { useAvisar } from '@/componentes/Avisador';
 import { Botao, Recado } from '@/componentes/basicos';
 import { Losango } from '@/componentes/simbolos';
-import { pedirToken, verificarSuporte } from '@/firebase/avisos';
-import { confirmarOcorrencia, mensagemErro, salvarInscricao } from '@/firebase/chamadas';
-import { useDocumento, useDocumentos } from '@/firebase/dados';
-import { useMeusRelatos } from '@/firebase/meusRelatos';
-import { useUsuario } from '@/firebase/sessao';
+import { confirmarOcorrencia, salvarInscricao } from '@/servidor/acoes';
+import { pedirAparelho, verificarSuporte } from '@/servidor/avisos';
+import { useBusca } from '@/servidor/dados';
+import { useMeusRelatos } from '@/servidor/meusRelatos';
+import { mensagemErro } from '@/servidor/pedir';
 
 type Voto = ConfirmarEntrada['voto'];
 
@@ -74,17 +74,15 @@ const JUNTAS = 3;
 /** No início, o que a pessoa relatou e ainda não disse se acabou, do mais antigo para o mais novo. */
 export function PerguntaPendente() {
   const { cidade, abertas } = useCidade();
-  const usuario = useUsuario();
   const agora = useAgora();
   const meus = useMeusRelatos(cidade.id);
-  const minhasAbertas = usuario ? abertas.filter((o) => meus.includes(o.id)).slice(0, 15) : [];
-  const respostas = useDocumentos<Confirmacao>(
-    minhasAbertas.map((o) => `cidades/${cidade.id}/ocorrencias/${o.id}/confirmacoes/${usuario!.uid}`),
-  );
+  const minhasAbertas = abertas.filter((o) => meus.includes(o.id)).slice(0, 15);
+  const ids = minhasAbertas.map((o) => o.id).sort().join(',');
+  const { dados: minhas } = useBusca<Record<string, Confirmacao>>(ids ? `/api/minhas?ids=${ids}` : null, 60_000);
   const pendentes = minhasAbertas
-    .map((o, i) => ({ o, minha: respostas[i] }))
-    .filter((x): x is { o: ComId<Ocorrencia>; minha: ComId<Confirmacao> } => devePerguntar(x.minha, x.o, agora))
-    .sort((a, b) => a.minha.em.toMillis() - b.minha.em.toMillis());
+    .map((o) => ({ o, minha: minhas?.[o.id] }))
+    .filter((x): x is { o: ComId<Ocorrencia>; minha: Confirmacao } => devePerguntar(x.minha, x.o, agora))
+    .sort((a, b) => a.minha.em - b.minha.em);
   if (!pendentes.length) return null;
   const depois = pendentes.length - JUNTAS;
   return (
@@ -101,25 +99,22 @@ export function PerguntaPendente() {
 
 /** Para quem acabou de relatar: a pergunta vem até a pessoa, ninguém precisa voltar para conferir. */
 export function ReceberPergunta() {
-  const { cidade } = useCidade();
-  const usuario = useUsuario();
+  const { cidade, chaveAvisos } = useCidade();
   const avisar = useAvisar();
-  const { dados: inscricao, carregando } = useDocumento<Inscricao>(usuario ? `cidades/${cidade.id}/inscricoes/${usuario.uid}` : null);
-  const [podeAtivar, setPodeAtivar] = useState(false);
+  const { dados: inscricao, carregando } = useBusca<Inscricao>(`/api/cidades/${cidade.id}/inscricao`, 0);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
-  useEffect(() => void verificarSuporte().then((s) => setPodeAtivar(s === 'ok')), []);
 
   if (carregando || inscricao?.perguntas === false) return null;
   const ativar = async () => {
     setErro('');
     setOcupado(true);
     try {
-      const token = await pedirToken();
-      await salvarInscricao({ cidadeId: cidade.id, token, bairros: [], categorias: [], comunicados: false, perguntas: true });
+      const aparelho = await pedirAparelho(chaveAvisos);
+      await salvarInscricao({ cidadeId: cidade.id, aparelho, bairros: [], categorias: [], comunicados: false, perguntas: true });
       avisar('Combinado. A pergunta chega neste aparelho.');
     } catch (e) {
-      setErro(e instanceof Error && e.constructor === Error ? e.message : mensagemErro(e));
+      setErro(mensagemErro(e));
     } finally {
       setOcupado(false);
     }
@@ -132,7 +127,7 @@ export function ReceberPergunta() {
           ? 'Daqui a um tempo, uma notificação pergunta se já acabou.'
           : 'Daqui a um tempo, perguntamos na página inicial se já acabou.'}
       </p>
-      {!inscricao && podeAtivar && (
+      {!inscricao && verificarSuporte() === 'ok' && (
         <Botao className="mt-3 w-full" onClick={ativar} ocupado={ocupado}>Perguntar por notificação</Botao>
       )}
       {erro && <div className="mt-3"><Recado tom="erro">{erro}</Recado></div>}

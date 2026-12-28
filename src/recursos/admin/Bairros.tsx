@@ -1,4 +1,3 @@
-import { setDoc, updateDoc } from 'firebase/firestore';
 import { MAX_AVISOS_HORA } from '@shared/regras';
 import { useState } from 'react';
 import { CATEGORIAS, CATEGORIAS_IDS } from '@shared/categorias';
@@ -7,11 +6,11 @@ import type { Bairro, Cidade, ComId, PedidoBairro } from '@shared/tipos';
 import { procurar } from '@/app/busca';
 import { useAvisar } from '@/componentes/Avisador';
 import { Botao, CAMPO, Campo, Recado } from '@/componentes/basicos';
-import { mensagemErro } from '@/firebase/chamadas';
-import { documento } from '@/firebase/dados';
+import { ajustarCidade, apagarPedidoBairro, salvarBairro } from '@/servidor/acoes';
+import { mensagemErro } from '@/servidor/pedir';
 import { useCidadeAdmin } from './Admin';
 import { MapaPonto } from './MapaPonto';
-import { PedidosBairro, apagarPedido } from './PedidosBairro';
+import { PedidosBairro } from './PedidosBairro';
 import { Janela, Titulo } from './pecas';
 
 const PRIMEIROS = 20;
@@ -86,9 +85,9 @@ function Formulario({ atual, pedido, aoSair }: { atual: ComId<Bairro> | null; pe
         const ponto = { lat: +centro.lat.toFixed(5), lng: +centro.lng.toFixed(5) };
         setOcupado(true);
         try {
-          await setDoc(documento<Bairro>('cidades', cidade.id, 'bairros', id), { nome: limpo, centro: ponto, tipo, ativo });
+          await salvarBairro({ cidadeId: cidade.id, id, nome: limpo, centro: ponto, tipo, ativo });
           // O bairro já está salvo: se isto falhar, o pedido só continua na fila
-          if (pedido) await apagarPedido(cidade.id, pedido.id).catch(() => undefined);
+          if (pedido) await apagarPedidoBairro({ cidadeId: cidade.id, id: pedido.id }).catch(() => undefined);
           avisar('Bairro salvo.');
           aoSair();
         } catch (x) {
@@ -140,7 +139,7 @@ function Ajustes() {
         setErro('');
         if (!f.categorias.length) return setErro('Deixe pelo menos uma categoria ligada.');
         try {
-          await updateDoc(documento('cidades', cidade.id), { ...f });
+          await ajustarCidade({ cidadeId: cidade.id, ...f });
           avisar('Ajustes salvos.');
         } catch (x) {
           setErro(mensagemErro(x));

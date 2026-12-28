@@ -1,28 +1,37 @@
-import { Timestamp } from 'firebase-admin/firestore';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { ResumoBairro } from '../../shared/tipos';
-import { encerrarParadas } from '../../functions/src/agendadas/limpeza';
-import { CENTRO, aquecer, ate, criarCidade, db, fecharTudo, ler, pessoa } from './apoio';
+import { encerrarParadas } from '../../servidor/tarefas/limpeza';
+import { CENTRO, SITE, aparelhoFalso, ate, banco, criarCidade, erro, fecharTudo, ler, pessoa } from './apoio';
 
 const C = 'cidade-relatos';
-const erro = (codigo: string) => expect.objectContaining({ code: `functions/${codigo}` });
 const gente = (n: number) => Promise.all(Array.from({ length: n }, () => pessoa(C)));
 const buraco = (bairroId: string, lat: number, lng = CENTRO.lng) =>
   ({ categoria: 'buracos', bairroId, gravidade: 'grave', local: { lat, lng } }) as const;
 
-beforeAll(() => Promise.all([criarCidade(C), aquecer('registrarOcorrencia', 'confirmarOcorrencia', 'denunciarOcorrencia', 'moderarOcorrencia', 'contarVisita')]));
+beforeAll(() => criarCidade(C));
 afterAll(fecharTudo);
 
 describe('água e energia', () => {
-  it('guardam a posição do bairro, nunca a enviada, e nada que identifique a pessoa', async () => {
+  it('guardam a posição do bairro, nunca a enviada, e nada que identifique a pessoa chega ao site', async () => {
     const [ana] = await gente(1);
     const r = await ana.registrar({ categoria: 'agua', bairroId: 'b0', local: { lat: -21.61234, lng: -46.88123 }, descricao: 'Moro na casa 12, (19) 99123-4567' });
     expect(r.resultado).toBe('criada');
     const oc = (await ler(C, r.ocorrenciaId))!;
     expect(oc.local).toEqual({ lat: -21.6, lng: -46.89 });
     expect(oc.descricao).toBe('Moro na casa [removido], [removido]');
-    expect(JSON.stringify(oc)).not.toContain(ana.uid);
-    expect((await db.doc(`cidades/${C}/ocorrencias/${r.ocorrenciaId}/privado/autoria`).get()).get('uid')).toBe(ana.uid);
+    expect(oc.autorUid).toBe(ana.uid());
+    const caminho = `/api/cidades/${C}/ocorrencias/${r.ocorrenciaId}`;
+    // Só a própria pessoa recebe de volta o que disse
+    expect(await ana.ler(caminho)).toMatchObject({ minha: { autor: true, relatou: true } });
+    const [vizinha] = await gente(1);
+    await vizinha.registrar({ categoria: 'agua', bairroId: 'b13' });
+    expect(await vizinha.ler(caminho)).toMatchObject({ minha: null });
+    const detalhe = await (await vizinha.pedir(caminho)).text();
+    for (const texto of [detalhe, JSON.stringify(await ana.mapa())]) {
+      expect(texto).toContain(r.ocorrenciaId);
+      expect(texto).not.toContain(oc.autorUid);
+      expect(texto).not.toContain(oc.autorRede);
+      expect(texto).not.toMatch(/autor|denuncias|mantida|perguntarEm/i);
+    }
   });
 
   it('somam vizinhos no mesmo relato, uma vez por pessoa', async () => {
@@ -33,18 +42,14 @@ describe('água e energia', () => {
     expect(await beto.registrar({ categoria: 'energia', bairroId: 'b1' })).toMatchObject({ relatos: 2, jaTinhaRelatado: true });
   });
 
-  it('dez vizinhos relatando no mesmo instante viram uma ocorrência só', async () => {
-    const todos = await gente(10);
+  it('vinte vizinhos relatando no mesmo instante viram uma ocorrência só', async () => {
+    const todos = await gente(20);
     const r = await Promise.all(todos.map((p) => p.registrar({ categoria: 'agua', bairroId: 'b2' })));
     expect(new Set(r.map((x) => x.ocorrenciaId)).size).toBe(1);
-    expect((await ler(C, r[0].ocorrenciaId))!.relatos).toBe(10);
-    const resumo = await ate(
-      async () => (await db.doc(`cidades/${C}/resumos/b2`).get()).data() as ResumoBairro | undefined,
-      (v) => v?.relatos.agua === 10,
-    );
-    expect(resumo).toMatchObject({ totalAbertas: 1, totalRelatos: 10, resolvidas: 0 });
-    // O emulador abre um processo por chamada simultânea: são dez partidas frias (cada função leva cerca de 1 s)
-  }, 90_000);
+    expect((await ler(C, r[0].ocorrenciaId))!.relatos).toBe(20);
+    const m = await todos[0].mapa();
+    expect(m.resumos.find((x) => x.id === 'b2')).toMatchObject({ bairroNome: 'Bairro 2', abertas: { agua: 1 }, relatos: { agua: 20 }, totalAbertas: 1, totalRelatos: 20, resolvidas: 0 });
+  });
 
   it('quem relatou sozinho pode fechar; com mais gente, precisa de duas pessoas', async () => {
     const [ana, beto, caio] = await gente(3);
@@ -56,7 +61,12 @@ describe('água e energia', () => {
     expect(await caio.votar(r.ocorrenciaId, 'resolvido')).toMatchObject({ status: 'aberta', faltam: 1 });
     expect(await caio.votar(r.ocorrenciaId, 'resolvido')).toMatchObject({ status: 'aberta', faltam: 1 });
     expect((await beto.votar(r.ocorrenciaId, 'resolvido')).status).toBe('resolvida');
-    await expect(caio.votar(r.ocorrenciaId, 'continua')).rejects.toEqual(erro('failed-precondition'));
+    await expect(caio.votar(r.ocorrenciaId, 'continua')).rejects.toEqual(erro('fora-de-hora'));
+
+    const minhas = await beto.ler<Record<string, object>>(`/api/minhas?ids=${r.ocorrenciaId},${so.ocorrenciaId}`);
+    expect(minhas).toEqual({ [r.ocorrenciaId]: expect.objectContaining({ autor: false, relatou: true, resolvido: true }) });
+    expect((await beto.ler<{ id: string }[]>(`/api/cidades/${C}/resolvidas`)).map((o) => o.id)).toEqual(expect.arrayContaining([r.ocorrenciaId, so.ocorrenciaId]));
+    expect((await beto.mapa()).abertas.some((o) => o.id === r.ocorrenciaId)).toBe(false);
   });
 });
 
@@ -75,13 +85,14 @@ describe('buracos e terrenos', () => {
   });
   it('recusam dados que faltam, ponto fora da cidade e bairro inexistente', async () => {
     const [ana] = await gente(1);
-    const ruim = (e: object) => expect(ana.registrar(e as never)).rejects.toEqual(erro('invalid-argument'));
+    const ruim = (e: object) => expect(ana.registrar(e as never)).rejects.toEqual(erro('dados-invalidos'));
     await ruim({ categoria: 'buracos', bairroId: 'b4', local: CENTRO });
     await ruim({ categoria: 'buracos', bairroId: 'b4', gravidade: 'leve' });
     await ruim({ categoria: 'terrenos', bairroId: 'b4', local: CENTRO, situacoes: [] });
     await ruim(buraco('b4', -23.5));
     await ruim({ categoria: 'agua', bairroId: 'nao-existe' });
     await ruim({ categoria: 'barulho', bairroId: 'b4' });
+    await ruim({ categoria: ['agua'], bairroId: { b4: 1 } });
   });
 });
 
@@ -91,7 +102,7 @@ describe('lixo acumulado', () => {
     const [ana] = await gente(1);
     const r = await ana.registrar({ ...lixo(-21.655), gravidade: 'grave', situacoes: ['lixo'] });
     expect((await ler(C, r.ocorrenciaId))!).toMatchObject({ categoria: 'lixo', gravidade: null, situacoes: [], status: 'aberta' });
-    await expect(ana.registrar({ categoria: 'lixo', bairroId: 'b7' } as never)).rejects.toEqual(erro('invalid-argument'));
+    await expect(ana.registrar({ categoria: 'lixo', bairroId: 'b7' })).rejects.toEqual(erro('dados-invalidos'));
   });
   it('junta os vizinhos do mesmo monte, sem misturar com terreno baldio ao lado', async () => {
     const [ana, beto] = await gente(2);
@@ -105,7 +116,7 @@ describe('abuso', () => {
   it('limita relatos por pessoa na mesma hora', async () => {
     const [ana] = await gente(1);
     for (let i = 0; i < 8; i++) await ana.registrar(buraco('b5', -21.64 + i * 0.003));
-    await expect(ana.registrar(buraco('b5', -21.55))).rejects.toEqual(erro('resource-exhausted'));
+    await expect(ana.registrar(buraco('b5', -21.55))).rejects.toEqual(erro('muitos-envios'));
   });
   it('três denúncias tiram do ar; a mesma pessoa conta uma vez', async () => {
     const [ana, b, c, d] = await gente(4);
@@ -116,11 +127,13 @@ describe('abuso', () => {
     expect((await ler(C, ocorrenciaId))!).toMatchObject({ denuncias: 2, visivel: true });
     await d.denunciar(ocorrenciaId);
     expect((await ler(C, ocorrenciaId))!.visivel).toBe(false);
-    await expect(b.votar(ocorrenciaId, 'continua')).rejects.toEqual(erro('not-found'));
+    await expect(b.votar(ocorrenciaId, 'continua')).rejects.toEqual(erro('nao-encontrado'));
+    await expect(b.ler(`/api/cidades/${C}/ocorrencias/${ocorrenciaId}`)).rejects.toEqual(erro('nao-encontrado'));
+    expect((await b.mapa()).abertas.some((o) => o.id === ocorrenciaId)).toBe(false);
   });
   it('várias sessões da mesma rede não fecham nem escondem o relato dos outros', async () => {
     const [ana, beto, x, y, z] = await gente(5);
-    const casa = 'endereço inventado, 203.0.113.50';
+    const casa = 'endereço inventado, 203.0.113.50'.normalize('NFD').replace(/[^\x20-\x7e]/g, '');
     const { ocorrenciaId } = await ana.registrar({ categoria: 'agua', bairroId: 'b9' });
     for (const p of [x, y, z]) {
       expect(await p.chamarDe(casa, 'confirmarOcorrencia', { ocorrenciaId, voto: 'resolvido' })).toMatchObject({ status: 'aberta', votosResolvido: 1, faltam: 1 });
@@ -132,17 +145,19 @@ describe('abuso', () => {
     expect((await ler(C, ocorrenciaId))!).toMatchObject({ relatos: 2, votosResolvido: 1 });
     // Um vizinho em outra rede completa a conta
     expect((await beto.votar(ocorrenciaId, 'resolvido')).status).toBe('resolvida');
-    expect((await db.doc(`cidades/${C}/ocorrencias/${ocorrenciaId}/privado/votos`).get()).exists).toBe(false);
+    // Fechou: de que rede veio cada um é esquecido
+    for (const t of ['confirmacoes', 'denuncias'])
+      expect(await banco.linhas(`SELECT uid FROM ${t} WHERE ocorrencia_id = ? AND rede IS NOT NULL`, [ocorrenciaId])).toEqual([]);
+    expect((await ler(C, ocorrenciaId))!.autorRede).toBeNull();
   });
   it('inventar o começo do cabeçalho não cria uma rede nova no limite', async () => {
     const [ana] = await gente(1);
-    const redes = async () => (await db.collection('limites').get()).docs.filter((d) => d.id.startsWith('visitar_r_')).map((d) => d.id);
-    const antes = await redes();
+    const redes = () => banco.linhas<{ id: string; n: number }>("SELECT id, n FROM limites WHERE id LIKE 'visitar\\_r\\_%'");
+    const antes = (await redes()).map((l) => l.id);
     for (const falso of ['198.51.100.1', '198.51.100.2', 'texto'])
       await ana.chamarDe(`${falso}, 203.0.113.99`, 'contarVisita', { primeiraDoDia: true, aparelhoNovo: true });
-    const novas = (await redes()).filter((id) => !antes.includes(id));
-    expect(novas).toHaveLength(1);
-    expect((await db.doc(`limites/${novas[0]}`).get()).get('n')).toBe(3);
+    const novas = (await redes()).filter((l) => !antes.includes(l.id));
+    expect(novas.map((l) => l.n)).toEqual([3]);
   });
   it('depois que a administração revisa, denúncias novas não tiram do ar sozinhas', async () => {
     const [ana, ...outros] = await gente(7);
@@ -150,63 +165,69 @@ describe('abuso', () => {
     const { ocorrenciaId } = await ana.registrar({ categoria: 'energia', bairroId: 'b9' });
     for (const p of outros.slice(0, 3)) await p.denunciar(ocorrenciaId);
     expect((await ler(C, ocorrenciaId))!.visivel).toBe(false);
-    const avisos = async () =>
-      (await db.collection(`cidades/${C}/avisos`).get()).docs.filter((d) => d.id.startsWith(`${ocorrenciaId}_escondida`));
-    expect((await ate(avisos, (l) => l.length > 0))[0].data()).toMatchObject({ paraAdmin: true, titulo: 'Relato saiu do ar por denúncias' });
+    const avisos = () => banco.linhas('SELECT * FROM avisos WHERE cidade_id = ? AND id LIKE ?', [C, `${ocorrenciaId}_escondida%`]);
+    expect((await ate(avisos, (l) => l.length > 0))[0]).toMatchObject({ para_admin: 1, titulo: 'Relato saiu do ar por denúncias' });
+    expect((await admin.detalheAdmin(ocorrenciaId)).autoria).toMatchObject({ temAutor: true, denuncias: [{ motivo: 'não existe' }, {}, {}] });
     await admin.moderar(ocorrenciaId, { tipo: 'visibilidade', visivel: true });
     for (const p of outros.slice(3)) await p.denunciar(ocorrenciaId);
     expect((await ler(C, ocorrenciaId))!).toMatchObject({ visivel: true, denuncias: 3 });
   });
   it('muitos votos ao mesmo tempo fecham o relato uma vez só', async () => {
-    const todos = await gente(5);
+    const todos = await gente(10);
     const { ocorrenciaId } = await todos[0].registrar({ categoria: 'energia', bairroId: 'b10' });
     await Promise.all(todos.slice(1).map((p) => p.votar(ocorrenciaId, 'continua')));
+    expect((await ler(C, ocorrenciaId))!.relatos).toBe(10);
     const r = await Promise.all(todos.map((p) => p.votar(ocorrenciaId, 'resolvido')));
     expect(r.some((x) => x.status === 'resolvida')).toBe(true);
-    const h = await db.collection(`cidades/${C}/ocorrencias/${ocorrenciaId}/historico`).get();
-    expect(h.docs.filter((d) => d.get('para') === 'resolvida')).toHaveLength(1);
-  }, 60_000);
-  it('sem sessão não registra', async () => {
-    const r = await fetch('http://127.0.0.1:5211/demo-cidade-alerta-teste/southamerica-east1/registrarOcorrencia', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ data: { cidadeId: C, bairroId: 'b6', categoria: 'agua' } }),
-    });
-    expect(r.status).toBe(401);
+    expect(await banco.linhas("SELECT id FROM historico WHERE ocorrencia_id = ? AND para = 'resolvida'", [ocorrenciaId])).toHaveLength(1);
+  });
+  it('só quem envia ganha um código de aparelho; quem só olha, não', async () => {
+    const [ana] = await gente(1);
+    await ana.mapa();
+    await ana.chamar('contarVisita', { primeiraDoDia: true, aparelhoNovo: true });
+    expect(ana.cookies.size).toBe(0);
+    await ana.registrar({ categoria: 'agua', bairroId: 'b11' });
+    expect([...ana.cookies.keys()]).toEqual(['aparelho']);
+    const r = await fetch(`${SITE}/api/minhas?ids=abcdefg`);
+    expect(await r.json()).toEqual({});
   });
 });
 
 describe('avisos e prazo', () => {
-  it('avisa uma vez quando surge e uma vez quando resolve', async () => {
-    const [ana, beto] = await gente(2);
+  it('avisa quem pediu, uma vez quando surge e uma vez quando resolve', async () => {
+    // Cidade própria: aqui em cima já houve faltas de água bastantes para chegar ao teto de avisos
+    await criarCidade('cidade-avisos');
+    const [ana, beto, doBairro, daCidade, outroBairro, outraCategoria] = await Promise.all(Array.from({ length: 6 }, () => pessoa('cidade-avisos')));
+    const seguir = (p: typeof ana, bairros: string[], categorias: string[]) =>
+      p.chamar('salvarInscricao', { aparelho: aparelhoFalso('x'), bairros, categorias, comunicados: false });
+    await Promise.all([seguir(doBairro, ['b7'], ['agua']), seguir(daCidade, [], ['agua', 'lixo']), seguir(outroBairro, ['b8'], ['agua']), seguir(outraCategoria, [], ['energia'])]);
+
     const { ocorrenciaId } = await ana.registrar({ categoria: 'agua', bairroId: 'b7' });
     await beto.votar(ocorrenciaId, 'continua');
     await ana.votar(ocorrenciaId, 'resolvido');
     await beto.votar(ocorrenciaId, 'resolvido');
-    const meus = async () =>
-      (await db.collection(`cidades/${C}/avisos`).get()).docs.filter((d) => d.id.startsWith(ocorrenciaId) && !d.get('paraAdmin'));
+    const meus = () =>
+      banco.linhas<{ titulo: string; aparelhos: number }>("SELECT titulo, aparelhos FROM avisos WHERE id LIKE ? AND para_admin = 0 AND situacao <> 'enviando' ORDER BY titulo", [`${ocorrenciaId}%`]);
     await ate(meus, (l) => l.length >= 2);
-    await new Promise((r) => setTimeout(r, 800));
-    const l = await meus();
-    expect(l.map((d) => d.get('titulo')).sort()).toEqual(['A água voltou: Bairro 7', 'Falta de água: Bairro 7']);
-    expect(l[0].get('topicos')).toEqual([`oc_${C}_b7_agua`, `oc_${C}_~todos_agua`]);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await meus()).toEqual([{ titulo: 'A água voltou: Bairro 7', aparelhos: 2 }, { titulo: 'Falta de água: Bairro 7', aparelhos: 2 }]);
   });
   it('sem novos relatos, encerra sem dizer que resolveu; obra em andamento fica', async () => {
     const [ana] = await gente(1);
     const agua = await ana.registrar({ categoria: 'agua', bairroId: 'b8' });
     const bur = await ana.registrar(buraco('b8', -21.51));
     const obra = await ana.registrar(buraco('b8', -21.52));
-    const velho = Timestamp.fromMillis(Date.now() - 200 * 86_400_000);
-    const por = (id: string, d: object) => db.doc(`cidades/${C}/ocorrencias/${id}`).update(d);
-    await por(agua.ocorrenciaId, { ultimoRelatoEm: Timestamp.fromMillis(Date.now() - 25 * 3_600_000) });
-    await por(bur.ocorrenciaId, { ultimoRelatoEm: velho });
-    await por(obra.ocorrenciaId, { ultimoRelatoEm: velho, status: 'em_andamento' });
+    const por = (id: string, dias: number, status = 'aberta') =>
+      banco.mudar('UPDATE ocorrencias SET ultimo_relato_em = ?, status = ? WHERE id = ?', [Date.now() - dias * 86_400_000, status, id]);
+    await por(agua.ocorrenciaId, 1.05);
+    await por(bur.ocorrenciaId, 200);
+    await por(obra.ocorrenciaId, 200, 'em_andamento');
     await encerrarParadas();
     const status = async (id: string) => (await ler(C, id))!.status;
     expect(await status(agua.ocorrenciaId)).toBe('encerrada');
     expect(await status(bur.ocorrenciaId)).toBe('encerrada');
     expect(await status(obra.ocorrenciaId)).toBe('em_andamento');
-    const autoria = await db.doc(`cidades/${C}/ocorrencias/${agua.ocorrenciaId}/privado/autoria`).get();
-    expect((autoria.get('apagarEm') as Timestamp).toMillis()).toBeGreaterThan(Date.now() + 170 * 86_400_000);
+    const l = await banco.uma<{ em: number }>('SELECT apagar_autoria_em em FROM ocorrencias WHERE id = ?', [agua.ocorrenciaId]);
+    expect(l!.em).toBeGreaterThan(Date.now() + 170 * 86_400_000);
   });
 });

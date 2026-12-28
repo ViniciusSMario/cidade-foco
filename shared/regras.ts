@@ -48,8 +48,8 @@ export function devePerguntar(
   agora: number,
 ): boolean {
   if (!minha?.relatou || minha.resolvido || !STATUS_ATIVOS.includes(oc.status)) return false;
-  const falou = minha.em.toMillis();
-  return (oc.perguntadaEm?.toMillis() ?? 0) > falou || agora - falou >= espera(oc.categoria);
+  const falou = minha.em;
+  return (oc.perguntadaEm ?? 0) > falou || agora - falou >= espera(oc.categoria);
 }
 
 /** "2026-12-28", no horário de Brasília. */
@@ -83,6 +83,8 @@ export const MAX_BYTES_FOTO = 4 * 1024 * 1024;
 /** Depois de criar o relato, a pessoa tem este tempo para as fotos chegarem. */
 export const MINUTOS_JUNTAR_FOTO = 30;
 
+export const MIN_SENHA = 10;
+
 interface LimiteDeUso {
   porPessoaHora: number;
   porPessoaDia: number;
@@ -97,31 +99,15 @@ export const LIMITES_USO = {
   denunciar: { porPessoaHora: 10, porPessoaDia: 20, porRedeHora: 60 },
   inscrever: { porPessoaHora: 30, porPessoaDia: 60, porRedeHora: 300 },
   pedirBairro: { porPessoaHora: 5, porPessoaDia: 10, porRedeHora: 20, porRedeDia: 40 },
+  // Aqui a "pessoa" é o e-mail digitado: segura quem tenta adivinhar a senha de alguém
+  entrar: { porPessoaHora: 10, porPessoaDia: 40, porRedeHora: 30 },
   // Quem só olha não tem sessão: aqui vale apenas o limite da rede, folgado porque o celular divide IP com muita gente
   visitar: { porPessoaHora: 0, porPessoaDia: 0, porRedeHora: 600 },
 } as const satisfies Record<string, LimiteDeUso>;
 export type AcaoLimitada = keyof typeof LIMITES_USO;
 
-/** Notificações automáticas por hora em cada tópico (bairro ou cidade, por categoria), para relatos falsos não virarem alarme. */
+/** Notificações automáticas por hora e por categoria, a quem segue o bairro e a quem segue a cidade inteira, para relatos falsos não virarem alarme. */
 export const MAX_AVISOS_HORA = { bairro: 3, cidade: 6 };
 
 /** Ao suspender quem relatou, a administração pode suspender também a rede, por pouco tempo: vizinhos podem dividi-la. */
 export const DIAS_REDE_SUSPENSA = 3;
-
-/* Tópicos do Firebase Cloud Messaging */
-export const topicoOcorrencia = (cidadeId: string, bairroId: string, categoria: CategoriaId) =>
-  `oc_${cidadeId}_${bairroId}_${categoria}`;
-export const topicoComunicados = (cidadeId: string) => `of_${cidadeId}`;
-export const BAIRRO_TODOS = '~todos';
-
-export function topicosDaInscricao(i: {
-  cidadeId: string;
-  bairros: string[];
-  categorias: CategoriaId[];
-  comunicados: boolean;
-}): string[] {
-  const bairros = i.bairros.length ? i.bairros : [BAIRRO_TODOS];
-  const t = bairros.flatMap((b) => i.categorias.map((c) => topicoOcorrencia(i.cidadeId, b, c)));
-  if (i.comunicados) t.push(topicoComunicados(i.cidadeId));
-  return t;
-}

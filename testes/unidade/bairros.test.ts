@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dentroDosLimites, maisProximo } from '../../shared/geo';
 import { gerarSlug } from '../../shared/texto';
-import { bairros, cidade } from '../../scripts/cidades/sao-jose-do-rio-pardo';
+import { bairros, cidade } from '../../servidor/cidades/sao-jose-do-rio-pardo';
 import { procurar } from '../../src/app/busca';
 
 const lista = bairros.map((b) => ({ ...b, id: gerarSlug(b.nome) }));

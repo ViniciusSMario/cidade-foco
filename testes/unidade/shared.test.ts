@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { aproximar, celula, celulasVizinhas, distanciaM, maisProximo } from '@shared/geo';
-import { redeDoCabecalho } from '../../functions/src/base/rede';
-import { contarVotos, denunciasParaOcultar, topicosDaInscricao, votosNecessarios } from '@shared/regras';
+import { redeDoCabecalho } from '../../servidor/base/rede';
+import { contarVotos, denunciasParaOcultar, votosNecessarios } from '@shared/regras';
 import { gerarSlug, limparDescricao } from '@shared/texto';
 
 const limpar = (t: string) => limparDescricao(t, { ocultarNumeroDaCasa: true });
@@ -124,22 +124,17 @@ describe('regras', () => {
     expect(denunciasParaOcultar(1)).toBe(3);
     expect(denunciasParaOcultar(40)).toBe(20);
   });
-  it('tópicos aceitos pelo FCM', () => {
-    const t = topicosDaInscricao({ cidadeId: 'sao-jose', bairros: [], categorias: ['agua'], comunicados: true });
-    expect(t).toEqual(['oc_sao-jose_~todos_agua', 'of_sao-jose']);
-    t.forEach((x) => expect(x).toMatch(/^[a-zA-Z0-9-_.~%]+$/));
-  });
   it('slug', () => expect(gerarSlug('Conj. Habitacional São João II')).toBe('conj-habitacional-sao-joao-ii'));
 });
 
 describe('rede de quem chama', () => {
   it.each([
     ['203.0.113.7', '203.0.113.7'],
-    // O começo do cabeçalho é de quem chama; só o fim vem do Google
+    // O começo do cabeçalho é de quem chama; só o fim vem da hospedagem
     ['1.1.1.1, 203.0.113.7', '203.0.113.7'],
     ['qualquer coisa, 203.0.113.7', '203.0.113.7'],
     ['203.0.113.7, 169.254.1.1', '203.0.113.7'],
-    ['203.0.113.7, 130.211.1.9, 10.0.0.1', '203.0.113.7'],
+    ['203.0.113.7, 192.168.1.9, 10.0.0.1', '203.0.113.7'],
     ['::ffff:203.0.113.7', '203.0.113.7'],
     ['', null],
     ['texto', null],

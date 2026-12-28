@@ -1,4 +1,3 @@
-import { limit, orderBy, query, where } from 'firebase/firestore';
 import { ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
@@ -8,7 +7,7 @@ import type { ComId, Ocorrencia, ResumoBairro } from '@shared/tipos';
 import { useCidade } from '@/app/CidadeProvedor';
 import { useFiltros } from '@/app/filtros';
 import { Botao, BotaoLink, Espera, Recado, Vazio } from '@/componentes/basicos';
-import { col, useConsulta } from '@/firebase/dados';
+import { useLista } from '@/servidor/dados';
 import { PlacaOficial } from '../comunicados/PlacaOficial';
 import { ListaOcorrencias } from '../ocorrencias/Lista';
 import { PerguntaPendente } from '../ocorrencias/Pergunta';
@@ -19,22 +18,14 @@ const POR_VEZ = 8;
 /** As resolvidas só são buscadas quando alguém pede para ver. */
 export function useResolvidas(ligado: boolean) {
   const { cidade } = useCidade();
-  return useConsulta<Ocorrencia>(ligado ? `${cidade.id}/resolvidas` : null, () =>
-    query(
-      col<Ocorrencia>('cidades', cidade.id, 'ocorrencias'),
-      where('visivel', '==', true),
-      where('status', '==', 'resolvida'),
-      orderBy('resolvidaEm', 'desc'),
-      limit(150),
-    ),
-  );
+  return useLista<ComId<Ocorrencia>>(ligado ? `/api/cidades/${cidade.id}/resolvidas` : null, 60_000);
 }
 
 export const filtrar = (itens: ComId<Ocorrencia>[], categorias: CategoriaId[], bairroId: string | null) =>
   itens.filter((o) => (!categorias.length || categorias.includes(o.categoria)) && (!bairroId || o.bairroId === bairroId));
 
 export function Inicio() {
-  const { cidade, bairros, resumos, abertas, comunicados, carregando } = useCidade();
+  const { cidade, bairros, resumos, abertas, comunicados } = useCidade();
   const { filtros, mudar } = useFiltros();
   const vendoResolvidas = filtros.ver === 'resolvidas';
   const resolvidas = useResolvidas(vendoResolvidas);
@@ -56,8 +47,6 @@ export function Inicio() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resumos, filtros.bairroId, filtros.categorias, cidade.categorias]);
-
-  if (carregando) return <Espera texto="Buscando os relatos da cidade" />;
 
   return (
     <>

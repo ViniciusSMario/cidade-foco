@@ -1,24 +1,21 @@
-import { Timestamp, limit, orderBy, query, where } from 'firebase/firestore';
 import { BellRing } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { tituloOcorrencia } from '@shared/texto';
-import type { AparelhoAdmin, Ocorrencia } from '@shared/tipos';
+import type { ComId, Ocorrencia } from '@shared/tipos';
 import { useAvisar } from '@/componentes/Avisador';
 import { Botao, Recado } from '@/componentes/basicos';
-import { chaveAparelhoAdmin, pedirToken, tokenTrocado, verificarSuporte, type Suporte } from '@/firebase/avisos';
-import { definirAparelhoAdmin, mensagemErro } from '@/firebase/chamadas';
-import { USAR_EMULADOR } from '@/firebase/conexao';
-import { col, useConsulta, useDocumento } from '@/firebase/dados';
+import { definirAparelhoAdmin } from '@/servidor/acoes';
+import { AVISO_DE_MENTIRA, chaveAparelhoAdmin, idDoAparelho, pedirAparelho, verificarSuporte } from '@/servidor/avisos';
+import { useLista } from '@/servidor/dados';
+import { mensagemErro } from '@/servidor/pedir';
 import { useAdmin } from './Admin';
 
 /** Com o painel aberto, avisa na tela assim que um morador cria um relato, em qualquer aba do painel. */
 export function RelatoChegando({ cidadeId }: { cidadeId: string }) {
   const avisar = useAvisar();
-  const [desde] = useState(() => Timestamp.now());
+  const [desde] = useState(() => Date.now());
   const vistos = useRef(new Set<string>());
-  const { dados } = useConsulta<Ocorrencia>(`admin/${cidadeId}/chegando`, () =>
-    query(col<Ocorrencia>('cidades', cidadeId, 'ocorrencias'), where('criadaEm', '>', desde), orderBy('criadaEm', 'desc'), limit(5)),
-  );
+  const { dados } = useLista<ComId<Ocorrencia>>(`/api/painel/${cidadeId}/chegando?desde=${desde}`, 10_000);
   useEffect(() => {
     const novos = dados.filter((o) => !vistos.current.has(o.id));
     novos.forEach((o) => vistos.current.add(o.id));
@@ -37,43 +34,41 @@ const lerId = (chave: string) => {
 
 /** Liga a notificação de relato novo neste aparelho. Cada celular ou computador é ligado por conta própria. */
 export function AvisoNesteAparelho() {
-  const { usuario } = useAdmin();
+  const { admin, aparelhos, chaveAvisos } = useAdmin();
   const avisar = useAvisar();
-  const chave = chaveAparelhoAdmin(usuario.uid);
+  const chave = chaveAparelhoAdmin(admin.id);
   const [id, setId] = useState(() => lerId(chave));
-  const { dados: ligado, carregando } = useDocumento<AparelhoAdmin>(id ? `administradores/${usuario.uid}/aparelhos/${id}` : null);
-  const [suporte, setSuporte] = useState<Suporte | null>(null);
+  const ligado = id !== null && aparelhos.includes(id);
+  const suporte = verificarSuporte();
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
-  useEffect(() => void verificarSuporte().then(setSuporte), []);
-  const tokenGravado = ligado?.token;
   useEffect(() => {
-    if (!tokenGravado) return;
-    // Se o navegador trocou o token, troca aqui também, senão os avisos parariam em silêncio
+    if (id === null || AVISO_DE_MENTIRA || suporte !== 'ok' || Notification.permission !== 'granted') return;
+    // O navegador troca o endereço de avisos de tempos em tempos: grava o novo, senão eles parariam em silêncio
     const renovar = async () => {
-      const token = await tokenTrocado(tokenGravado);
-      if (!token) return;
-      const { aparelhoId } = await definirAparelhoAdmin({ token, ligado: true });
-      await definirAparelhoAdmin({ token: tokenGravado, ligado: false });
+      const aparelho = await pedirAparelho(chaveAvisos);
+      if ((await idDoAparelho(aparelho)) === id && ligado) return;
+      const { aparelhoId } = await definirAparelhoAdmin({ aparelho, ligado: true });
       localStorage.setItem(chave, aparelhoId);
       setId(aparelhoId);
     };
     void renovar().catch(() => undefined);
-  }, [tokenGravado, chave]);
-  if (carregando || suporte === null || (suporte === 'nao' && !ligado)) return null;
+    // Uma vez, ao abrir o painel
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (suporte === 'nao') return null;
 
   const mudar = async (ligar: boolean) => {
     setErro('');
     setOcupado(true);
     try {
-      const token = ligar ? await pedirToken() : ligado!.token;
-      const { aparelhoId } = await definirAparelhoAdmin({ token, ligado: ligar });
+      const { aparelhoId } = await definirAparelhoAdmin({ aparelho: await pedirAparelho(chaveAvisos), ligado: ligar });
       if (ligar) localStorage.setItem(chave, aparelhoId);
       else localStorage.removeItem(chave);
       setId(ligar ? aparelhoId : null);
       avisar(ligar ? 'Pronto. Este aparelho avisa a cada relato novo.' : 'Aviso desligado neste aparelho.');
     } catch (e) {
-      setErro(e instanceof Error && e.constructor === Error ? e.message : mensagemErro(e));
+      setErro(mensagemErro(e));
     } finally {
       setOcupado(false);
     }
@@ -89,9 +84,7 @@ export function AvisoNesteAparelho() {
               ? 'Este aparelho recebe uma notificação a cada relato novo.'
               : suporte === 'instalar'
                 ? 'Para receber notificação de relato novo no iPhone, adicione o site à Tela de Início e entre no painel por lá.'
-                : suporte === 'sem-configuracao'
-                  ? 'As notificações ainda não foram configuradas neste site.'
-                  : 'Receba uma notificação quando um morador criar um relato.'}
+                : 'Receba uma notificação quando um morador criar um relato.'}
           </span>
         </p>
         {ligado ? (
@@ -100,7 +93,7 @@ export function AvisoNesteAparelho() {
           suporte === 'ok' && <Botao tom="escuro" onClick={() => mudar(true)} ocupado={ocupado}>Ativar neste aparelho</Botao>
         )}
       </div>
-      {USAR_EMULADOR && ligado && <p className="mt-1.5 text-sm text-tinta-2">Ambiente de teste: a notificação é registrada, mas não chega de verdade.</p>}
+      {AVISO_DE_MENTIRA && ligado && <p className="mt-1.5 text-sm text-tinta-2">Ambiente de teste: a notificação é registrada, mas não chega de verdade.</p>}
       {erro && <div className="mt-2"><Recado tom="erro">{erro}</Recado></div>}
     </div>
   );

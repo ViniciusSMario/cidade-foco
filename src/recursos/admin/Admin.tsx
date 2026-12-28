@@ -1,19 +1,17 @@
-import { onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, type User } from 'firebase/auth';
-import { query, where, documentId, limit } from 'firebase/firestore';
 import { ExternalLink, LogOut } from 'lucide-react';
-import { createContext, use, useEffect, useRef, useState, type FormEvent } from 'react';
+import { createContext, use, useEffect, useRef } from 'react';
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useLocation, useNavigate, useParams } from 'react-router';
-import type { Administrador, Bairro, Cidade, ComId } from '@shared/tipos';
-import { Botao, CAMPO, Campo, Espera, Recado } from '@/componentes/basicos';
-import { Logo, Marca, NomeDaMarca } from '@/componentes/simbolos';
+import type { Bairro, Cidade, ComId, EuNoPainel } from '@shared/tipos';
+import { Botao, Espera, Recado } from '@/componentes/basicos';
+import { Marca, NomeDaMarca } from '@/componentes/simbolos';
 import { Tela } from '@/componentes/Tela';
-import { GUARDA_NO_APARELHO, auth } from '@/firebase/conexao';
-import { col, useConsulta, useDocumento } from '@/firebase/dados';
-import { sairDoPainel } from '@/firebase/sessao';
+import { sairDoPainel } from '@/servidor/acoes';
+import { EU, useBusca } from '@/servidor/dados';
 import { Bairros } from './Bairros';
 import { Cidades } from './Cidades';
 import { ComunicadosAdmin } from './ComunicadosAdmin';
 import { Contatos } from './Contatos';
+import { Centro, DefinirSenha, Entrar, PrimeiroAcesso } from './Entrar';
 import { Equipe } from './Equipe';
 import { Estatisticas } from './Estatisticas';
 import { FotosPendentes } from './FotosPendentes';
@@ -21,12 +19,7 @@ import { Ocorrencias } from './Ocorrencias';
 import { usePedidosBairro } from './PedidosBairro';
 import { RelatoChegando } from './RelatosNovos';
 
-interface ContextoAdmin {
-  usuario: User;
-  admin: ComId<Administrador>;
-  cidades: ComId<Cidade>[];
-}
-const Contexto = createContext<ContextoAdmin | null>(null);
+const Contexto = createContext<EuNoPainel | null>(null);
 export const useAdmin = () => use(Contexto)!;
 
 interface ContextoCidade {
@@ -37,97 +30,37 @@ const CidadeCtx = createContext<ContextoCidade | null>(null);
 export const useCidadeAdmin = () => use(CidadeCtx)!;
 
 export default function Admin() {
-  const [usuario, setUsuario] = useState<User | null | undefined>(undefined);
-  useEffect(() => {
-    // Veio do mapa sem recarregar: esta página ainda guarda no aparelho tudo o que lê
-    if (GUARDA_NO_APARELHO) location.reload();
-    else return onAuthStateChanged(auth, setUsuario);
-  }, []);
-  if (usuario === undefined) return <Tela><Espera /></Tela>;
-  // Sessão anônima de morador não serve aqui
-  if (!usuario || usuario.isAnonymous) return <Entrar />;
-  return <ComAcesso usuario={usuario} />;
-}
-
-const Centro = ({ children }: { children: React.ReactNode }) => (
-  <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center p-6">{children}</main>
-);
-
-function Entrar() {
-  const [email, setEmail] = useState('');
-  const [senha, setSenha] = useState('');
-  const [erro, setErro] = useState('');
-  const [aviso, setAviso] = useState('');
-  const [ocupado, setOcupado] = useState(false);
-  const entrar = async (e: FormEvent) => {
-    e.preventDefault();
-    setErro('');
-    setOcupado(true);
-    try {
-      await signInWithEmailAndPassword(auth, email, senha);
-    } catch (e) {
-      const codigo = (e as { code?: string }).code;
-      setErro(
-        codigo === 'auth/network-request-failed'
-          ? 'Sem conexão. Confira a internet e tente de novo.'
-          : codigo === 'auth/too-many-requests'
-            ? 'Muitas tentativas seguidas. Espere alguns minutos.'
-            : 'E-mail ou senha incorretos.',
-      );
-      setOcupado(false);
-    }
-  };
-  const redefinir = async () => {
-    setErro('');
-    if (!email) return setErro('Escreva seu e-mail primeiro.');
-    // A mesma resposta exista ou não a conta, para não revelar quem administra
-    await sendPasswordResetEmail(auth, email).catch(() => undefined);
-    setAviso('Se este e-mail tiver acesso, o link para criar a senha chega em instantes.');
-  };
   return (
-    <Centro>
-      <Logo largura={136} />
-      <h1 className="mt-6 text-2xl font-extrabold">Administração</h1>
-      <p className="text-tinta-2">Área de quem modera o Cidade InFoco.</p>
-      <form onSubmit={entrar} className="mt-6 space-y-4">
-        <Campo rotulo="E-mail">
-          <input type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className={CAMPO} />
-        </Campo>
-        <Campo rotulo="Senha">
-          <input type="password" required autoComplete="current-password" value={senha} onChange={(e) => setSenha(e.target.value)} className={CAMPO} />
-        </Campo>
-        {erro && <Recado tom="erro">{erro}</Recado>}
-        {aviso && <Recado>{aviso}</Recado>}
-        <Botao type="submit" tom="principal" className="w-full" ocupado={ocupado}>Entrar</Botao>
-      </form>
-      <div className="mt-2 flex justify-between">
-        <Botao tom="discreto" className="-ml-4" onClick={redefinir}>Criar ou trocar senha</Botao>
-        <Link to="/" className="inline-flex min-h-11 items-center font-bold text-tinta-2 hover:text-tinta">Ver o mapa</Link>
-      </div>
-    </Centro>
+    <Routes>
+      <Route path="senha" element={<DefinirSenha />} />
+      <Route path="primeiro-acesso" element={<PrimeiroAcesso />} />
+      <Route path="*" element={<Painel />} />
+    </Routes>
   );
 }
 
-function ComAcesso({ usuario }: { usuario: User }) {
-  const { dados: admin, carregando } = useDocumento<Administrador>(`administradores/${usuario.uid}`);
-  const chave = !admin ? null : admin.papel === 'geral' ? 'geral' : admin.cidades.join('.');
-  const cidades = useConsulta<Cidade>(chave, () =>
-    admin!.papel === 'geral'
-      ? query(col<Cidade>('cidades'))
-      : query(col<Cidade>('cidades'), where('ativa', '==', true), where(documentId(), 'in', admin!.cidades.slice(0, 30)), limit(30)),
-  );
-  if (carregando || (admin && cidades.carregando)) return <Tela><Espera /></Tela>;
-  if (!admin)
+function Painel() {
+  const { dados: eu, carregando, semConexao, erro } = useBusca<EuNoPainel>(EU, 60_000);
+  if (semConexao || erro)
+    return (
+      <Centro>
+        <Recado tom="erro">O painel não respondeu. Confira a internet: ele abre sozinho quando voltar.</Recado>
+      </Centro>
+    );
+  if (carregando) return <Tela><Espera /></Tela>;
+  if (!eu) return <Entrar />;
+  const { admin, cidades } = eu;
+  if (!cidades.length && admin.papel !== 'geral')
     return (
       <Centro>
         <h1 className="text-2xl font-extrabold">Sem acesso</h1>
-        <p className="mt-1 text-tinta-2">A conta {usuario.email} não administra nenhuma cidade. Peça o acesso a um administrador geral.</p>
+        <p className="mt-1 text-tinta-2">A conta {admin.email} não administra nenhuma cidade no ar. Peça o acesso a um administrador geral.</p>
         <Botao className="mt-5" onClick={sairDoPainel}>Sair</Botao>
       </Centro>
     );
-  const primeira = cidades.dados[0]?.id;
+  const primeira = cidades[0]?.id;
   return (
-    <Contexto value={{ usuario, admin, cidades: cidades.dados }}>
+    <Contexto value={eu}>
       <Routes>
         <Route index element={primeira ? <Navigate to={primeira} replace /> : <Navigate to="cidades" replace />} />
         <Route element={<Moldura />}>
@@ -153,12 +86,11 @@ function RotaCidadeAdmin() {
   const { pathname } = useLocation();
   const { cidades } = useAdmin();
   const cidade = cidades.find((c) => c.id === id);
-  const bairros = useConsulta<Bairro>(cidade ? `admin/${id}/bairros` : null, () => query(col<Bairro>('cidades', id, 'bairros')));
+  const { dados: bairros } = useBusca<ComId<Bairro>[]>(cidade ? `/api/painel/${id}/bairros` : null, 60_000);
   if (!cidade) return <Navigate to="/admin" replace />;
-  if (bairros.carregando) return <Espera />;
-  const ordenados = [...bairros.dados].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  if (!bairros) return <Espera />;
   return (
-    <CidadeCtx value={{ cidade, bairros: ordenados }}>
+    <CidadeCtx value={{ cidade, bairros }}>
       <RelatoChegando key={cidade.id} cidadeId={cidade.id} />
       {!cidade.emailContato && !pathname.endsWith('/contatos') && (
         <div className="mb-5">

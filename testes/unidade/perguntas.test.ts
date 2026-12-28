@@ -3,7 +3,6 @@ import { LISTA_CATEGORIAS } from '../../shared/categorias';
 import { devePerguntar, horaDePerguntar, perguntaAntecipada, perguntaSeguinte } from '../../shared/regras';
 
 const H = 3_600_000;
-const em = (ms: number) => ({ toMillis: () => ms });
 const T = Date.parse('2026-12-28T12:00:00-03:00');
 
 describe('quando perguntar "já voltou?"', () => {
@@ -42,12 +41,12 @@ describe('quando perguntar "já voltou?"', () => {
 
 describe('a quem perguntar', () => {
   const oc = { categoria: 'agua', status: 'aberta', perguntadaEm: null } as const;
-  const minha = { autor: true, relatou: true, resolvido: false, em: em(T) };
+  const minha = { autor: true, relatou: true, resolvido: false, em: T };
   it('a quem relatou há tempo suficiente, ou foi perguntado depois de falar', () => {
     expect(devePerguntar(minha, oc, T + 5 * H)).toBe(false);
     expect(devePerguntar(minha, oc, T + 6 * H)).toBe(true);
-    expect(devePerguntar(minha, { ...oc, perguntadaEm: em(T + H) }, T + 2 * H)).toBe(true);
-    expect(devePerguntar({ ...minha, em: em(T + H + 1) }, { ...oc, perguntadaEm: em(T + H) }, T + 2 * H)).toBe(false);
+    expect(devePerguntar(minha, { ...oc, perguntadaEm: T + H }, T + 2 * H)).toBe(true);
+    expect(devePerguntar({ ...minha, em: T + H + 1 }, { ...oc, perguntadaEm: T + H }, T + 2 * H)).toBe(false);
   });
   it('nunca a quem não relatou, já disse que acabou, ou quando o relato fechou', () => {
     const depois = T + 50 * H;

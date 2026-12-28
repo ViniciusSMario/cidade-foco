@@ -1,12 +1,9 @@
-import { limit, query, where } from 'firebase/firestore';
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router';
-import type { Cidade } from '@shared/tipos';
+import type { Cidade, ComId } from '@shared/tipos';
 import { Avisador } from '@/componentes/Avisador';
 import { Botao, BotaoLink, Espera } from '@/componentes/basicos';
 import { Tela } from '@/componentes/Tela';
-import { CIDADE_PADRAO } from '@/firebase/conexao';
-import { col, useConsulta } from '@/firebase/dados';
 import { Alertas } from '@/recursos/alertas/Alertas';
 import { Comunicados } from '@/recursos/comunicados/Comunicados';
 import { Inicio } from '@/recursos/inicio/Inicio';
@@ -15,13 +12,15 @@ import { Detalhe } from '@/recursos/ocorrencias/Detalhe';
 import { Registrar } from '@/recursos/registrar/Registrar';
 import { Sobre } from '@/recursos/sobre/Sobre';
 import { Termos } from '@/recursos/sobre/Termos';
+import { useLista } from '@/servidor/dados';
 import { Casca } from './Casca';
 import { CidadeProvedor } from './CidadeProvedor';
 
+const CIDADE_PADRAO: string = import.meta.env.VITE_CIDADE_PADRAO || 'sao-jose-do-rio-pardo';
 const Admin = lazy(() => import('@/recursos/admin/Admin'));
 
 function Cidades() {
-  const { dados, carregando } = useConsulta<Cidade>('cidades', () => query(col<Cidade>('cidades'), where('ativa', '==', true), limit(200)));
+  const { dados, carregando } = useLista<ComId<Cidade>>('/api/cidades', 0);
   return (
     <Tela>
       <h1 className="text-2xl font-extrabold">Não encontramos esta cidade</h1>

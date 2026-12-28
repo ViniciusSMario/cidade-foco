@@ -1,17 +1,17 @@
-import { query } from 'firebase/firestore';
 import { useState } from 'react';
 import type { Administrador, ComId, Papel } from '@shared/tipos';
 import { useAvisar } from '@/componentes/Avisador';
 import { Botao, CAMPO, Campo, Espera, Recado } from '@/componentes/basicos';
-import { definirAdministrador, mensagemErro, removerAdministrador } from '@/firebase/chamadas';
-import { col, useConsulta } from '@/firebase/dados';
+import { definirAdministrador, removerAdministrador } from '@/servidor/acoes';
+import { useLista } from '@/servidor/dados';
+import { mensagemErro } from '@/servidor/pedir';
 import { useAdmin } from './Admin';
 import { Janela, Titulo } from './pecas';
 
 export function Equipe() {
-  const { usuario, cidades } = useAdmin();
+  const { admin: eu, cidades } = useAdmin();
   const avisar = useAvisar();
-  const { dados, carregando } = useConsulta<Administrador>('admin/equipe', () => query(col<Administrador>('administradores')));
+  const { dados, carregando } = useLista<ComId<Administrador>>('/api/painel/equipe');
   const [editando, setEditando] = useState<ComId<Administrador> | 'novo' | null>(null);
   const [tirando, setTirando] = useState('');
   const nome = new Map(cidades.map((c) => [c.id, c.nome]));
@@ -27,13 +27,13 @@ export function Equipe() {
           {dados.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center gap-3 py-3">
               <span className="min-w-0 flex-1">
-                <span className="block font-bold">{a.nome}{a.id === usuario.uid && ' (você)'}</span>
+                <span className="block font-bold">{a.nome}{a.id === eu.id && ' (você)'}</span>
                 <span className="block wrap-anywhere text-sm text-tinta-2">
                   {a.email}. {a.papel === 'geral' ? 'Administra tudo' : `Administra ${a.cidades.map((c) => nome.get(c) ?? c).join(', ')}`}
                 </span>
               </span>
               <Botao onClick={() => setEditando(a)}>Editar</Botao>
-              {a.id !== usuario.uid && (
+              {a.id !== eu.id && (
                 <Botao
                   tom="perigo"
                   onClick={async () => {
@@ -71,11 +71,25 @@ function Formulario({ atual, aoSair }: { atual: ComId<Administrador> | null; aoS
   const [link, setLink] = useState('');
   const [erro, setErro] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const salvar = async (novoLink = false) => {
+    setErro('');
+    setOcupado(true);
+    try {
+      const r = await definirAdministrador({ nome, email, papel, cidades: papel === 'geral' ? [] : escolhidas, novoLink });
+      if (r.linkSenha) return setLink(r.linkSenha);
+      avisar('Acesso salvo.');
+      aoSair();
+    } catch (x) {
+      setErro(mensagemErro(x));
+    } finally {
+      setOcupado(false);
+    }
+  };
   if (link)
     return (
       <div className="space-y-4">
         <p>
-          <strong>Acesso criado para {nome}.</strong> Envie este link só para essa pessoa: com ele, ela define a própria senha.
+          <strong>Link pronto para {nome}.</strong> Envie só para essa pessoa: com ele, ela cria a própria senha. Vale por 3 dias, uma vez só.
         </p>
         <textarea readOnly rows={4} value={link} className={`${CAMPO} text-sm break-all`} onFocus={(e) => e.target.select()} />
         <Botao tom="principal" onClick={() => navigator.clipboard.writeText(link).then(() => avisar('Link copiado.'))}>Copiar link</Botao>
@@ -84,20 +98,9 @@ function Formulario({ atual, aoSair }: { atual: ComId<Administrador> | null; aoS
   return (
     <form
       className="space-y-4"
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        setErro('');
-        setOcupado(true);
-        try {
-          const r = await definirAdministrador({ nome, email, papel, cidades: papel === 'geral' ? [] : escolhidas });
-          if (r.linkSenha) return setLink(r.linkSenha);
-          avisar('Acesso salvo.');
-          aoSair();
-        } catch (x) {
-          setErro(mensagemErro(x));
-        } finally {
-          setOcupado(false);
-        }
+        void salvar();
       }}
     >
       <Campo rotulo="Nome">
@@ -129,7 +132,11 @@ function Formulario({ atual, aoSair }: { atual: ComId<Administrador> | null; aoS
         </fieldset>
       )}
       {erro && <Recado tom="erro">{erro}</Recado>}
-      <Botao type="submit" tom="principal" ocupado={ocupado}>Salvar acesso</Botao>
+      <div className="flex flex-wrap gap-2">
+        <Botao type="submit" tom="principal" ocupado={ocupado}>Salvar acesso</Botao>
+        {atual && <Botao disabled={ocupado} onClick={() => salvar(true)}>Gerar link de senha</Botao>}
+      </div>
+      {atual && <p className="text-sm text-tinta-2">Se a pessoa esqueceu a senha, gere um link para ela criar outra.</p>}
     </form>
   );
 }

@@ -2,12 +2,12 @@ import { Bell, Info, Map as IconeMapa, Megaphone, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router';
 import { CATEGORIAS } from '@shared/categorias';
-import type { ComId, Ocorrencia } from '@shared/tipos';
+import type { ComId, DetalheOcorrencia, Ocorrencia } from '@shared/tipos';
 import { Losango, Marca, NomeDaMarca } from '@/componentes/simbolos';
-import { useDocumento } from '@/firebase/dados';
 import { filtrar, useResolvidas } from '@/recursos/inicio/Inicio';
 import { useControleMapa } from '@/recursos/mapa/controle';
 import { Mapa } from '@/recursos/mapa/Mapa';
+import { useBusca } from '@/servidor/dados';
 import { useCidade } from './CidadeProvedor';
 import { useFiltros } from './filtros';
 import { useContarVisita } from './visita';
@@ -20,7 +20,7 @@ const ALTURA_MAPA = {
 };
 
 export function Casca() {
-  const { cidade, bairros, resumos, abertas, carregando } = useCidade();
+  const { cidade, bairros, resumos, abertas } = useCidade();
   useContarVisita(cidade.id);
   const { filtros, mudar } = useFiltros();
   const { marcando, focar, enquadrar } = useControleMapa();
@@ -36,7 +36,7 @@ export function Casca() {
 
   const resolvidas = useResolvidas(filtros.ver === 'resolvidas');
   // A ocorrência aberta pelo link pode não estar na lista (já resolvida, ou fora do filtro)
-  const aberta = useDocumento<Ocorrencia>(detalhe ? `cidades/${cidade.id}/ocorrencias/${detalhe.params.id}` : null).dados;
+  const aberta = useBusca<DetalheOcorrencia>(detalhe ? `/api/cidades/${cidade.id}/ocorrencias/${detalhe.params.id}` : null).dados?.ocorrencia;
   const itens: ComId<Ocorrencia>[] = filtrar(filtros.ver === 'resolvidas' ? resolvidas.dados : abertas, filtros.categorias, filtros.bairroId);
   if (aberta && !itens.some((o) => o.id === aberta.id)) itens.push(aberta);
 
@@ -103,7 +103,6 @@ export function Casca() {
           categorias={filtros.categorias}
           modo={noInicio ? modo : 'problemas'}
           noInicio={noInicio}
-          carregando={carregando}
           ativaId={detalhe?.params.id}
           aoAbrir={(id) => !marcando && navegar({ pathname: `/${cidade.id}/ocorrencia/${id}`, search: busca })}
           aoAbrirBairro={(id) => {

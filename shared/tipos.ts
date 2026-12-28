@@ -1,9 +1,7 @@
 import type { CategoriaId, Gravidade, SituacaoTerreno } from './categorias';
 
-/** Compatível com o Timestamp do SDK web e do Admin SDK. */
-export interface Instante {
-  toMillis(): number;
-}
+/** Milissegundos desde 1970, como em Date.now(). */
+export type Instante = number;
 
 export interface Ponto {
   lat: number;
@@ -34,7 +32,7 @@ export interface Cidade {
   emailContato?: string;
 }
 
-/** cidades/{c}/contatos/{id}: quem resolve o problema. O site só mostra o telefone: ele não avisa a companhia nem a prefeitura. */
+/** Quem resolve o problema. O site só mostra o telefone: ele não avisa a companhia nem a prefeitura. */
 export interface Contato {
   nome: string;
   telefone: string;
@@ -51,13 +49,11 @@ export interface Bairro {
   ativo: boolean;
 }
 
-/** cidades/{c}/pedidosBairro/{slug do nome}: só o nome e a soma. Nada diz quem pediu. */
+/** Só o nome e a soma. Nada diz quem pediu. */
 export interface PedidoBairro {
   nome: string;
   pedidos: number;
   ultimoEm: Instante;
-  /** Pedido que ninguém renova some sozinho nesta data (TTL). */
-  apagarEm: Instante;
 }
 
 export const STATUS = ['aberta', 'em_andamento', 'resolvida', 'encerrada'] as const;
@@ -73,13 +69,12 @@ export const ROTULO_STATUS: Record<StatusOcorrencia, string> = {
 export type OrigemMudanca = 'moradores' | 'administracao' | 'prazo';
 
 export interface Foto {
-  /** Caminho no Storage: publico/... ou, com o relato fora do ar, ocultas/... */
   caminho: string;
   largura: number;
   altura: number;
 }
 
-/** Documento público. Não contém nada que identifique quem relatou. */
+/** O que qualquer pessoa vê. Não contém nada que identifique quem relatou. */
 export interface Ocorrencia {
   cidadeId: string;
   bairroId: string;
@@ -89,74 +84,44 @@ export interface Ocorrencia {
   gravidade: Gravidade | null;
   situacoes: SituacaoTerreno[];
   local: Ponto;
-  celula: string;
   status: StatusOcorrencia;
   visivel: boolean;
   relatos: number;
   /** Só os votos que contam para fechar (ver contarVotos). */
   votosResolvido: number;
-  denuncias: number;
   fotos: Foto[];
   fotosPendentes: number;
   criadaEm: Instante;
   atualizadaEm: Instante;
   ultimoRelatoEm: Instante;
-  /** Quando o sistema vai perguntar (e quando perguntou) a quem relatou se já acabou. */
-  perguntarEm: Instante;
+  /** Quando o sistema perguntou, pela última vez, a quem relatou se já acabou. */
   perguntadaEm: Instante | null;
   resolvidaEm: Instante | null;
 }
 
-/** ocorrencias/{id}/privado/autoria: só a administração lê. */
+/** O que a administração vê a mais. */
+export interface OcorrenciaAdmin extends Ocorrencia {
+  denuncias: number;
+}
 export interface Autoria {
-  uid: string;
-  /** Quantas já chegaram, aceitas ou não. */
-  fotosEnviadas?: number;
+  /** Falso depois que a ligação com quem relatou é apagada: aí não dá mais para suspender o aparelho. */
+  temAutor: boolean;
   fotosPendentes: Foto[];
-  denuncias: { uid: string; motivo: string; em: Instante }[];
-  /** Preenchido ao fechar a ocorrência; o Firestore apaga o documento nessa data (TTL). */
-  apagarEm: Instante | null;
+  denuncias: { motivo: string; em: Instante }[];
 }
 
-/** ocorrencias/{id}/confirmacoes/{uid}: só a própria pessoa lê. */
+/** O que a própria pessoa disse sobre um relato. Só ela lê. */
 export interface Confirmacao {
   autor: boolean;
   relatou: boolean;
   resolvido: boolean;
   em: Instante;
-  /** O Firestore apaga nessa data (TTL): o id deste documento é o código do aparelho da pessoa. */
-  apagarEm: Instante;
-}
-
-/** cidades/{c}/bloqueados/{uid}: quem a administração suspendeu. */
-export interface Bloqueio {
-  ocorrenciaId: string;
-  por: string;
-  em: Instante;
-  /** Código da rede de quem relatou (ver codigoDaRede), quando a suspensão vale também para ela. */
-  rede: string | null;
-  redeAte: Instante | null;
-  apagarEm: Instante;
 }
 
 export interface VotoResolvido {
   /** Código da rede de quem votou. Só vale dentro desta ocorrência. */
   rede: string;
   relatou: boolean;
-}
-
-/**
- * ocorrencias/{id}/privado/votos: só as funções leem, nem a administração. Serve para saber se os votos e as
- * denúncias vêm de lugares diferentes. É apagado quando a ocorrência fecha.
- */
-export interface Votos {
-  /** Rede de quem criou o relato. */
-  autor?: string;
-  resolvido?: Record<string, VotoResolvido>;
-  denuncias?: Record<string, string>;
-  /** A administração revisou as denúncias e manteve no ar: as próximas não escondem mais sozinhas. */
-  mantida?: boolean;
-  apagarEm: Instante;
 }
 
 export interface EventoHistorico {
@@ -170,7 +135,6 @@ export interface EventoHistorico {
 /** Um resumo gravado antes de a categoria existir não tem a chave dela: leia com `?? 0`. */
 export type ContagemPorCategoria = Partial<Record<CategoriaId, number>>;
 
-/** cidades/{c}/resumos/{bairro}: mantido só pelas Cloud Functions. */
 export interface ResumoBairro {
   bairroNome: string;
   abertas: ContagemPorCategoria;
@@ -178,7 +142,6 @@ export interface ResumoBairro {
   totalAbertas: number;
   totalRelatos: number;
   resolvidas: number;
-  lidoEm: Instante;
 }
 
 export const TIPOS_ORGAO = ['concessionaria', 'prefeitura', 'outro'] as const;
@@ -201,31 +164,26 @@ export interface Comunicado {
   publicado: boolean;
   inicioEm: Instante;
   fimEm: Instante | null;
-  criadoPor: string;
   criadoEm: Instante;
 }
 
+/** O endereço que o navegador cria para este site mandar avisos a um aparelho. */
+export interface Aparelho {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
 export interface Inscricao {
-  token: string;
   /** Vazio = todos. */
   bairros: string[];
   categorias: CategoriaId[];
   comunicados: boolean;
   /** Receber "já voltou?" sobre o que a própria pessoa relatou. */
   perguntas: boolean;
-  topicos: string[];
-  atualizadaEm: Instante;
 }
 
-/** perguntas/{sha256 da chave}: liga a notificação à pessoa sem expor nada. O Firestore apaga pelo prazo (TTL). */
-export interface Pergunta {
-  cidadeId: string;
-  ocorrenciaId: string;
-  uid: string;
-  expiraEm: Instante;
-}
-
-/** cidades/{c}/visitas/{aaaa-mm-dd}: só somas. Nada aqui diz quem visitou. */
+/** Só somas. Nada aqui diz quem visitou. */
 export interface VisitasDoDia {
   dia: string;
   /** Vezes que o site foi aberto, com intervalo mínimo entre uma e outra no mesmo aparelho. */
@@ -240,12 +198,6 @@ export interface VisitaEntrada {
   cidadeId: string;
   primeiraDoDia: boolean;
   aparelhoNovo: boolean;
-}
-
-/** administradores/{uid}/aparelhos/{id}: onde a pessoa recebe os avisos de relato novo. */
-export interface AparelhoAdmin {
-  token: string;
-  em: Instante;
 }
 
 export type Papel = 'geral' | 'cidade';
@@ -272,7 +224,38 @@ export interface Patrocinador {
 
 export type ComId<T> = T & { id: string };
 
-/* ---------- Entradas e respostas das funções chamáveis ---------- */
+/** Tudo o que o mapa precisa, em uma resposta só. */
+export interface MapaCidade {
+  cidade: ComId<Cidade>;
+  bairros: ComId<Bairro>[];
+  contatos: ComId<Contato>[];
+  resumos: ComId<ResumoBairro>[];
+  abertas: ComId<Ocorrencia>[];
+  comunicados: ComId<Comunicado>[];
+  /** Chave pública com que o navegador liga os avisos deste site. */
+  chaveAvisos: string;
+}
+export interface DetalheOcorrencia {
+  ocorrencia: ComId<Ocorrencia>;
+  historico: ComId<EventoHistorico>[];
+  /** O que esta pessoa já disse sobre o relato. */
+  minha: Confirmacao | null;
+}
+export interface DetalheAdmin {
+  ocorrencia: ComId<OcorrenciaAdmin>;
+  historico: ComId<EventoHistorico>[];
+  autoria: Autoria;
+}
+/** Quem está no painel, e o que pode ver. */
+export interface EuNoPainel {
+  admin: ComId<Administrador>;
+  cidades: ComId<Cidade>[];
+  /** Códigos dos aparelhos em que os avisos do painel estão ligados. */
+  aparelhos: string[];
+  chaveAvisos: string;
+}
+
+/* ---------- Entradas e respostas das ações (POST /api/...) ---------- */
 
 export interface RegistrarEntrada {
   cidadeId: string;
@@ -306,7 +289,12 @@ export interface ConfirmarEntrada {
   ocorrenciaId: string;
   voto: 'continua' | 'resolvido';
 }
-/** POST /responder, enviado pelo service worker quando a pessoa toca num botão da notificação. */
+/** Um relato com fotos a analisar. */
+export interface FotosDoRelato {
+  ocorrencia: ComId<OcorrenciaAdmin>;
+  pendentes: Foto[];
+}
+/** Enviado pelo service worker quando a pessoa toca num botão da notificação. */
 export interface ResponderEntrada {
   chave: string;
   voto: ConfirmarEntrada['voto'];
@@ -345,7 +333,7 @@ export interface ModerarEntrada {
 
 export interface InscricaoEntrada {
   cidadeId: string;
-  token: string;
+  aparelho: Aparelho;
   bairros: string[];
   categorias: CategoriaId[];
   comunicados: boolean;

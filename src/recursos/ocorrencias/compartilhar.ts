@@ -3,7 +3,7 @@ import { frasePessoas } from '@shared/texto';
 import type { Cidade, ComId, Ocorrencia } from '@shared/tipos';
 
 export const linkOcorrencia = (o: ComId<Ocorrencia>) => `${location.origin}/${o.cidadeId}/ocorrencia/${o.id}`;
-export const urlCartao = (o: ComId<Ocorrencia>) => `/cartao/${o.cidadeId}/${o.id}.png?v=${o.atualizadaEm.toMillis()}`;
+export const urlCartao = (o: ComId<Ocorrencia>) => `/cartao/${o.cidadeId}/${o.id}.png?v=${o.atualizadaEm}`;
 
 export function textoCompartilhar(o: ComId<Ocorrencia>, cidade: Cidade): string {
   const cat = CATEGORIAS[o.categoria];

@@ -4,7 +4,7 @@ import { useCidade } from '@/app/CidadeProvedor';
 import { Botao } from '@/componentes/basicos';
 import { Logo, Losango } from '@/componentes/simbolos';
 import { LEMA } from '@shared/marca';
-import { Telefones, useContatos } from '@/componentes/Telefones';
+import { Telefones } from '@/componentes/Telefones';
 import { ListaPrivacidade } from './Privacidade';
 import { LINK, PAGINA_DE_TEXTO } from './estilo';
 
@@ -19,8 +19,7 @@ addEventListener('beforeinstallprompt', (e) => {
 });
 
 export function Sobre() {
-  const { cidade } = useCidade();
-  const contatos = useContatos(cidade.id);
+  const { cidade, contatos } = useCidade();
   const [instalar, setInstalar] = useState(guardado);
   useEffect(() => {
     const f = () => setInstalar(guardado);

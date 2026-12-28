@@ -1,8 +1,6 @@
-import { httpsCallable } from 'firebase/functions';
 import { useEffect } from 'react';
 import { MINUTOS_MESMA_VISITA, diaBrasilia } from '@shared/regras';
-import type { VisitaEntrada } from '@shared/tipos';
-import { auth, functions } from '@/firebase/conexao';
+import { contarVisita } from '@/servidor/acoes';
 
 const chave = (cidadeId: string) => `cidade-alerta:visita:${cidadeId}`;
 let enviando = false;
@@ -18,11 +16,9 @@ async function contar(cidadeId: string): Promise<void> {
     const agora = Date.now();
     const ultima = Number(localStorage.getItem(chave(cidadeId))) || 0;
     if (agora - ultima < MINUTOS_MESMA_VISITA * 60_000) return;
-    await auth.authStateReady();
-    if (auth.currentUser && !auth.currentUser.isAnonymous) return; // quem administra não infla a conta
     // Marca antes de enviar: quem sai da página no meio do envio não conta duas vezes
     localStorage.setItem(chave(cidadeId), String(agora));
-    await httpsCallable<VisitaEntrada>(functions, 'contarVisita')({
+    await contarVisita({
       cidadeId,
       primeiraDoDia: !ultima || diaBrasilia(ultima) !== diaBrasilia(agora),
       aparelhoNovo: !ultima,

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { ModerarEntrada } from '@shared/tipos';
 import { useAvisar } from '@/componentes/Avisador';
-import { mensagemErro, moderarOcorrencia } from '@/firebase/chamadas';
+import { moderarOcorrencia } from '@/servidor/acoes';
+import { mensagemErro } from '@/servidor/pedir';
 
 export function useModerar(cidadeId: string) {
   const avisar = useAvisar();

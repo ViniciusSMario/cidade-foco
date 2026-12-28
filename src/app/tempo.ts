@@ -19,7 +19,7 @@ export const useAgora = () =>
   );
 
 export function haQuanto(i: Instante, ref: number): string {
-  const min = Math.max(0, Math.round((ref - i.toMillis()) / 60_000));
+  const min = Math.max(0, Math.round((ref - i) / 60_000));
   if (min < 1) return 'agora mesmo';
   if (min < 60) return `há ${min} min`;
   const h = Math.round(min / 60);
@@ -34,5 +34,5 @@ const fmt = (o: Intl.DateTimeFormatOptions) =>
 const fDia = fmt({ day: '2-digit', month: '2-digit', year: 'numeric' });
 const fDiaHora = fmt({ day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
-export const dia = (i: Instante) => fDia.format(i.toMillis());
-export const diaHora = (i: Instante) => fDiaHora.format(i.toMillis()).replace(',', ' às');
+export const dia = (i: Instante) => fDia.format(i);
+export const diaHora = (i: Instante) => fDiaHora.format(i).replace(',', ' às');

@@ -1,17 +1,17 @@
-import { Timestamp, limit, orderBy, query, where } from 'firebase/firestore';
 import { useMemo, useState } from 'react';
 import { CATEGORIAS } from '@shared/categorias';
 import { plural } from '@shared/texto';
 import { STATUS_ATIVOS, type ComId, type Ocorrencia } from '@shared/tipos';
 import { CAMPO, Espera, Recado, Vazio } from '@/componentes/basicos';
 import { Losango } from '@/componentes/simbolos';
-import { col, useConsulta } from '@/firebase/dados';
+import { useLista } from '@/servidor/dados';
 import { useCidadeAdmin } from './Admin';
 import { Barras, Dado, GRADE_DADOS, dividir, inicioDoPeriodo } from './graficos';
 import { Titulo } from './pecas';
 import { Visitas } from './Visitas';
 
-const MAXIMO = 3000;
+/** O mesmo do servidor. */
+const MAXIMO = 5000;
 
 const mediana = (l: number[]) => {
   if (!l.length) return null;
@@ -34,7 +34,7 @@ function resumir(itens: ComId<Ocorrencia>[]) {
     relatos: itens.reduce((s, o) => s + o.relatos, 0),
     abertas: itens.filter((o) => STATUS_ATIVOS.includes(o.status)).length,
     resolvidas: resolvidas.length,
-    tempo: mediana(resolvidas.map((o) => o.resolvidaEm!.toMillis() - o.criadaEm.toMillis())),
+    tempo: mediana(resolvidas.map((o) => o.resolvidaEm! - o.criadaEm)),
   };
 }
 
@@ -42,14 +42,7 @@ export function Estatisticas() {
   const { cidade } = useCidadeAdmin();
   const [dias, setDias] = useState(90);
   const inicio = useMemo(() => inicioDoPeriodo(dias), [dias]);
-  const { dados, carregando, erro } = useConsulta<Ocorrencia>(`admin/${cidade.id}/estatisticas/${dias}`, () =>
-    query(
-      col<Ocorrencia>('cidades', cidade.id, 'ocorrencias'),
-      where('criadaEm', '>=', Timestamp.fromMillis(inicio)),
-      orderBy('criadaEm', 'desc'),
-      limit(MAXIMO),
-    ),
-  );
+  const { dados, carregando, erro } = useLista<ComId<Ocorrencia>>(`/api/painel/${cidade.id}/estatisticas?desde=${inicio}`, 0);
   // O que a moderação ocultou não entra na conta
   const itens = useMemo(() => dados.filter((o) => o.visivel), [dados]);
   const geral = resumir(itens);
@@ -116,7 +109,7 @@ function Semanas(p: { itens: ComId<Ocorrencia>[]; inicio: number; dias: number }
   const passo = p.dias > 180 ? 28 : 7;
   const { inicios, faixaDe } = dividir(p.inicio, p.dias, passo);
   const faixas = inicios.map((de) => ({ de, total: 0 }));
-  p.itens.forEach((o) => faixas[faixaDe(o.criadaEm.toMillis())].total++);
+  p.itens.forEach((o) => faixas[faixaDe(o.criadaEm)].total++);
   return (
     <Barras
       titulo={`Ocorrências novas a cada ${passo === 7 ? 'semana' : 'quatro semanas'}`}

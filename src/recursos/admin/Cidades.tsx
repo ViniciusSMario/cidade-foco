@@ -1,4 +1,3 @@
-import { setDoc } from 'firebase/firestore';
 import { useState } from 'react';
 import { CATEGORIAS_IDS } from '@shared/categorias';
 import { distanciaM } from '@shared/geo';
@@ -6,8 +5,8 @@ import { gerarSlug } from '@shared/texto';
 import type { Cidade, ComId, Ponto } from '@shared/tipos';
 import { useAvisar } from '@/componentes/Avisador';
 import { Botao, BotaoLink, CAMPO, Campo, Recado } from '@/componentes/basicos';
-import { mensagemErro } from '@/firebase/chamadas';
-import { documento } from '@/firebase/dados';
+import { salvarCidade } from '@/servidor/acoes';
+import { mensagemErro } from '@/servidor/pedir';
 import { useAdmin } from './Admin';
 import { MapaPonto } from './MapaPonto';
 import { Janela, Titulo } from './pecas';
@@ -79,15 +78,16 @@ function Formulario({ atual, aoSair }: { atual: ComId<Cidade> | null; aoSair: ()
         if (!/^\d{7}$/.test(f.codigoIbge)) return setErro('O código do IBGE tem 7 números.');
         const centro = { lat: +f.centro.lat.toFixed(5), lng: +f.centro.lng.toFixed(5) };
         const mexeuNaArea = !atual || f.raio !== raioAtual || centro.lat !== atual.centro.lat || centro.lng !== atual.centro.lng;
-        const { id: _, ...resto } = atual ?? { id: '' };
         setOcupado(true);
         try {
-          await setDoc(documento<Cidade>('cidades', id), {
+          await salvarCidade({
+            cidadeId: id,
             zoom: 14,
             categorias: [...CATEGORIAS_IDS],
             fotosExigemAprovacao: true,
             relatosParaAvisar: 2,
-            ...(resto as Partial<Cidade>),
+            emailContato: '',
+            ...atual,
             nome,
             uf: f.uf,
             codigoIbge: f.codigoIbge,
