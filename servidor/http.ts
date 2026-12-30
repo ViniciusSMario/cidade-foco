@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Confirmacao, DetalheOcorrencia, EuNoPainel } from '@shared/tipos';
+import { nomeDoArquivo } from '@shared/relatorio';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { DURACAO_SESSAO_S, adminDaSessao, definirSenha, entrar, fecharSessao, primeiroAcesso } from './acoes/conta';
 import { moderarOcorrencia } from './acoes/moderar';
@@ -10,12 +11,12 @@ import {
   ajustarCidade, apagarComunicado, apagarContato, apagarPedidoBairro, definirAdministrador, definirAparelhoAdmin, removerAdministrador,
   salvarBairro, salvarCidade, salvarComunicado, salvarContato,
 } from './acoes/painel';
-import { administra, cidadeNoAr, exigirGeral, type Acao, type Admin } from './base/acesso';
+import { administra, buscarCidade, cidadeNoAr, exigirCidade, exigirGeral, type Acao, type Admin } from './base/acesso';
 import { chavePublicaDosAvisos } from './base/avisos';
 import { banco } from './base/banco';
 import { EM_PRODUCAO, config } from './base/config';
 import { Erro, registrar } from './base/erro';
-import { CAMINHO_FOTO, arquivoDaFoto } from './base/fotos';
+import { CAMINHO_FOTO, arquivoParaMostrar } from './base/fotos';
 import { versaoDa } from './base/fundo';
 import { buscarOcorrencia, indisponivel, publica } from './base/ocorrencias';
 import { redeDoCabecalho } from './base/rede';
@@ -23,6 +24,9 @@ import { cidadesNoAr, lerHistorico, lerInscricao, lerMapa, lerMinhas, lerResolvi
 import { cidadesDoAdmin, lerAparelhosDoAdmin, lerDaCidade, lerEquipe } from './leituras/painel';
 import { cartao, comEnderecoCompleto, comPrevia } from './paginas/ocorrencia';
 import { cacheDoArquivo, carregarSite, enviarPronto, resumoCurto, type Pronto } from './paginas/site';
+import { lerRelatorio } from './relatorio/ler';
+import { pdfDoRelatorio } from './relatorio/pdf';
+import { planilhaDoRelatorio } from './relatorio/planilha';
 import { rodarTarefas } from './tarefas/relogio';
 
 const ACOES: Record<string, Acao> = {
@@ -112,6 +116,14 @@ async function mapaPronto(cidadeId: string): Promise<Pronto> {
     return novo;
   })().finally(() => montando.delete(chave));
   montando.set(chave, p);
+  return p;
+}
+
+/** Montar um PDF ocupa o servidor por alguns segundos: dois pedidos juntos entram em fila. */
+let ultimo: Promise<unknown> = Promise.resolve();
+function umPorVez<T>(f: () => Promise<T>): Promise<T> {
+  const p = ultimo.then(f);
+  ultimo = p.catch(() => undefined);
   return p;
 }
 
@@ -214,6 +226,20 @@ export function criarApp(p: { pastaSite: string; pronto: () => boolean }) {
       banco: v?.v, pastaFotos: config.pastaFotos, ligadoHaMin: Math.round(process.uptime() / 60), memoriaMb: Math.round(process.memoryUsage().rss / 1048576),
     });
   });
+  /** O relatório em arquivo, para guardar ou enviar. */
+  app.get('/api/painel/:cidade/relatorio.:final', async (req, res) => {
+    const { cidade: id, final } = req.params;
+    exigirCidade(await exigirAdmin(req), id);
+    const cidade = await buscarCidade(id);
+    if (!cidade || (final !== 'pdf' && final !== 'xlsx')) throw new Erro('nao-encontrado', 'Página não encontrada.');
+    const consulta = new URL(req.originalUrl, 'http://x').searchParams;
+    const r = await lerRelatorio(id, consulta);
+    const arquivo = final === 'pdf' ? await umPorVez(() => pdfDoRelatorio(r, cidade, consulta.get('fotos') !== '0')) : planilhaDoRelatorio(r, cidade);
+    res
+      .type(final === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      .set('Content-Disposition', `attachment; filename="${nomeDoArquivo(id, r.periodo, final)}"`)
+      .end(arquivo);
+  });
   app.get('/api/painel/:cidade/:nome', async (req, res) => {
     const consulta = new URL(req.originalUrl, 'http://x').searchParams;
     res.json(await lerDaCidade(await exigirAdmin(req), req.params.cidade, req.params.nome, consulta));
@@ -221,7 +247,9 @@ export function criarApp(p: { pastaSite: string; pronto: () => boolean }) {
 
   /* Imagens */
   app.get('/fotos/:relato/:arquivo', async (req, res) => {
-    const caminho = `${req.params.relato}/${req.params.arquivo}`;
+    // "-p" antes do final: a cópia leve da mesma foto, com as mesmas permissões
+    const pequena = /-p\.(webp|jpg)$/.test(req.params.arquivo);
+    const caminho = `${req.params.relato}/${req.params.arquivo.replace(/-p\./, '.')}`;
     const f = CAMINHO_FOTO.test(caminho)
       ? await banco.uma<{ cidade_id: string; publico: number }>(
           `SELECT o.cidade_id, f.aprovada AND o.visivel AND c.ativa publico FROM fotos f JOIN ocorrencias o ON o.id = f.ocorrencia_id
@@ -237,8 +265,8 @@ export function criarApp(p: { pastaSite: string; pronto: () => boolean }) {
     if (!f) throw new Erro('nao-encontrado', 'Foto não encontrada.');
     // Curto, para uma foto tirada do ar não continuar abrindo por muito tempo
     // private: só o aparelho guarda. A rede da hospedagem manteria no ar, por até uma hora, uma foto já apagada
-    res.set('Cache-Control', f.publico ? 'private, max-age=3600' : 'private, no-store').type('image/jpeg');
-    res.sendFile(arquivoDaFoto(caminho), { dotfiles: 'allow', cacheControl: false, lastModified: false }, (e) => {
+    res.set('Cache-Control', f.publico ? 'private, max-age=3600' : 'private, no-store').type(caminho.endsWith('.jpg') ? 'image/jpeg' : 'image/webp');
+    res.sendFile(await arquivoParaMostrar(caminho, pequena), { dotfiles: 'allow', cacheControl: false, lastModified: false }, (e) => {
       if (e && !res.headersSent) res.status(404).set('Cache-Control', 'no-store').json({ codigo: 'nao-encontrado', mensagem: 'Foto não encontrada.' });
     });
   });

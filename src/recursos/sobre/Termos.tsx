@@ -7,7 +7,7 @@ import { ListaPrivacidade } from './Privacidade';
 import { LINK, PAGINA_DE_TEXTO } from './estilo';
 
 /** Mudou o texto? Mude a data. */
-const ATUALIZADOS_EM = '28 de dezembro de 2026';
+const ATUALIZADOS_EM = '29 de dezembro de 2026';
 
 const Lista = ({ children }: { children: ReactNode }) => (
   <ul className="mt-1 list-disc space-y-1.5 pl-5 text-tinta-2 marker:text-tinta">{children}</ul>
@@ -58,7 +58,7 @@ export function Termos() {
           <li>não citar nem mostrar pessoas, placas de carro, telefones ou endereços de casas;</li>
           <li>não publicar ofensa, ameaça, propaganda ou campanha política;</li>
           <li>enviar só fotos que você tirou ou que tem permissão para usar;</li>
-          <li>deixar o texto e as fotos públicos no site e nas imagens que ele gera para compartilhar.</li>
+          <li>deixar o texto e as fotos públicos no site, nas imagens que ele gera para compartilhar e nos relatórios enviados à prefeitura.</li>
         </Lista>
       </section>
 

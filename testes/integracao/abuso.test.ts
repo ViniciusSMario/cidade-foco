@@ -71,7 +71,7 @@ describe('relatos ocultos', () => {
     await banco.mudar(
       `INSERT INTO ocorrencias SELECT CONCAT('000000', n.n), cidade_id, bairro_id, bairro_nome, categoria, descricao, gravidade, situacoes, lat, lng, celula,
          status, 0, relatos, votos_resolvido, denuncias, criada_em, atualizada_em, ultimo_relato_em, perguntar_em, perguntada_em, resolvida_em,
-         autor_uid, autor_rede, fotos_enviadas, mantida, apagar_autoria_em
+         autor_uid, autor_rede, fotos_enviadas, mantida, apagar_autoria_em, no_ponto
        FROM ocorrencias, (SELECT 1 n UNION SELECT 2 UNION SELECT 3) n WHERE id = ?`,
       [ocorrenciaId],
     );

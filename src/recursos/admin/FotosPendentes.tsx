@@ -1,8 +1,8 @@
 import { tituloOcorrencia } from '@shared/texto';
 import type { FotosDoRelato } from '@shared/tipos';
 import { Botao, Espera, Recado, Vazio } from '@/componentes/basicos';
+import { Miniatura } from '@/componentes/Galeria';
 import { useLista } from '@/servidor/dados';
-import { urlFoto } from '../ocorrencias/Detalhe';
 import { useCidadeAdmin } from './Admin';
 import { Titulo } from './pecas';
 import { useModerar } from './useModerar';
@@ -33,9 +33,9 @@ export function FotosPendentes() {
 
 function FotosDe({ ocorrencia: o, pendentes }: FotosDoRelato) {
   const { moderar, ocupado } = useModerar(o.cidadeId);
-  return pendentes.map((f) => (
+  return pendentes.map((f, i) => (
     <li key={f.caminho}>
-      <img src={urlFoto(f.caminho)} alt="Foto enviada no relato" className="aspect-4/3 w-full rounded-lg bg-fundo object-cover" />
+      <Miniatura fotos={pendentes} indice={i} descricao="Foto enviada no relato" className="aspect-4/3" />
       <p className="mt-2 font-bold">{tituloOcorrencia(o)}, {o.bairroNome}</p>
       {o.descricao && <p className="text-sm text-tinta-2">{o.descricao}</p>}
       <div className="mt-2 flex gap-2">

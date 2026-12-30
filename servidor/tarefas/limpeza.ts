@@ -1,4 +1,4 @@
-import { LISTA_CATEGORIAS } from '@shared/categorias';
+import { LISTA_CATEGORIAS, definicao } from '@shared/categorias';
 import { STATUS_ATIVOS } from '@shared/tipos';
 import { banco } from '../base/banco';
 import { apagarArquivo } from '../base/fotos';
@@ -10,16 +10,18 @@ import { alterar, mudarStatus } from '../base/ocorrencias';
  */
 export async function encerrarParadas(agora = Date.now()): Promise<number> {
   let total = 0;
-  for (const cat of LISTA_CATEGORIAS) {
+  const grupos = LISTA_CATEGORIAS.flatMap(({ id, noPonto }) => (noPonto ? [false, true] : [true]).map((exato) => ({ categoria: id, noPonto: exato, separa: Boolean(noPonto) })));
+  for (const { separa, ...tipo } of grupos) {
+    const cat = definicao(tipo);
     const corte = agora - cat.horasSemRelato * 3_600_000;
     const paradas = await banco.linhas<{ id: string; cidade_id: string }>(
-      'SELECT id, cidade_id FROM ocorrencias WHERE categoria = ? AND status IN (?) AND ultimo_relato_em < ? LIMIT 200',
-      [cat.id, cat.modo === 'interrupcao' ? STATUS_ATIVOS : ['aberta'], corte],
+      `SELECT id, cidade_id FROM ocorrencias WHERE categoria = ? AND status IN (?) AND ultimo_relato_em < ? ${separa ? 'AND no_ponto = ?' : ''} LIMIT 200`,
+      [cat.id, cat.modo === 'interrupcao' ? STATUS_ATIVOS : ['aberta'], corte, tipo.noPonto],
     );
     for (const p of paradas)
       await alterar(p.cidade_id, p.id, async (tx, oc) => {
-        // Alguém pode ter confirmado entre a busca e agora
-        if (!STATUS_ATIVOS.includes(oc.status) || oc.ultimoRelatoEm >= corte) return;
+        // Alguém pode ter confirmado, ou a administração corrigido o ponto, entre a busca e agora
+        if (!STATUS_ATIVOS.includes(oc.status) || oc.ultimoRelatoEm >= corte || oc.noPonto !== tipo.noPonto) return;
         await mudarStatus(tx, oc, 'encerrada', 'prazo');
         total++;
       });

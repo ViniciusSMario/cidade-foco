@@ -39,7 +39,7 @@ shared/        Tipos, categorias, geografia, limpeza de texto, regras. Usado pel
 src/app/       Rotas, casca com o mapa, cidade ativa, filtros
 src/servidor/  Como o site fala com o servidor: buscas que se renovam, envios, notificações
 src/recursos/  mapa, inicio, ocorrencias, registrar, comunicados, alertas, sobre, admin
-servidor/      base/ (banco, acesso, limites, fotos, avisos), acoes/ (o que o site envia), leituras/ (o que ele busca),
+servidor/      base/ (banco, acesso, limites, fotos, avisos), acoes/ (o que o site envia), leituras/ (o que ele busca), relatorio/ (PDF e planilha),
                tarefas/ (o que roda sozinho), paginas/ (site, card e prévia do link), cidades/ (dados iniciais)
 scripts/       Ambiente de desenvolvimento, montagem, ícones
 testes/        unidade/ e integracao/
@@ -52,9 +52,11 @@ As tabelas estão em `servidor/base/esquema.ts`, em versões: para mudar o banco
 - **Tudo o que se envia passa por `POST /api/{acao}`**, que valida, limita e limpa. O site nunca fala com o banco.
 - **O site busca o mapa de novo a cada 15 segundos**, só com a aba à vista, e na hora depois de cada envio. O servidor guarda o mapa pronto na memória: cem pessoas olhando custam uma leitura ao banco.
 - **Água e energia guardam a posição do bairro**, mesmo que o aparelho envie outra. Buracos, terrenos e lixo têm o ponto arredondado para cerca de 11 m.
+- **Um lugar só sem água ou energia**, como uma praça, é outro tipo de relato da mesma categoria (`noPonto`): tem ponto exato, prazos próprios e não se soma à falta do bairro. Com um relato na mão, use `definicao(relato)`, e não `CATEGORIAS[...]`. O painel transforma um no outro em **Ocorrências**, marcando o ponto.
 - **Quem relatou nunca sai do servidor.** Nem o painel mostra o código, só se dá para suspender. Ele some 180 dias depois de a ocorrência fechar, e os votos, 180 dias depois de dados.
 - **Cada aparelho tem um código aleatório em um cookie** que a página não lê, criado no primeiro envio. O banco guarda só um resumo dele. O mesmo vale para a sessão do painel, que dura 30 dias.
-- **Fotos:** até 3 por relato, só de quem o criou e logo depois de criar. O servidor refaz a imagem (ela perde o GPS), e ela só abre para o público depois de aprovada e enquanto o relato estiver no ar.
+- **Fotos:** até 3 por relato, em qualquer categoria, só de quem o criou e logo depois de criar. O servidor refaz a imagem (ela perde o GPS), e ela só abre para o público depois de aprovada e enquanto o relato estiver no ar.
+- **Cada foto vira dois arquivos WebP:** a inteira, de 1600 px, para a tela cheia, e a leve, de 900 px (`-p.webp`), para as listas. WebP e não AVIF porque iPhones com iOS 15 não abrem AVIF. As antigas, em JPEG, continuam valendo.
 - **Sessão não é pessoa.** Abrir várias é de graça, então votos e denúncias contam por rede: uma rede sozinha não fecha nem esconde o relato dos outros. O voto guarda um código embaralhado da rede, que nem a administração vê e que é apagado quando o relato fecha. A regra está em `contarVotos`, em `shared/regras.ts`.
 - **O endereço de rede é lido de trás para a frente** (`servidor/base/rede.ts`), porque o começo do cabeçalho é escrito por quem chama. Nunca use `req.ip`.
 - **Suspender quem relatou vale para o aparelho, por 180 dias.** A administração pode incluir a internet dele por 3 dias: ninguém nela cria relatos novos, mas todos continuam confirmando. Vários vizinhos podem dividir o mesmo endereço, por isso a opção vem desmarcada.
@@ -63,7 +65,7 @@ As tabelas estão em `servidor/base/esquema.ts`, em versões: para mudar o banco
 - **Toda leitura pública tem limite de linhas**, e cidade desligada não mostra nada do que há dentro dela.
 - **O aparelho guarda só o mapa**, para abrir sem internet (`src/sw.ts`). Nada do painel nem do que a pessoa respondeu.
 - **Não há e-mail automático.** Quem entra na equipe, ou esqueceu a senha, recebe um link feito em **Equipe**, que vale por 3 dias e uma vez só.
-- **"Encerrada" não é "resolvida":** sem novos relatos (24 h em água e energia, 30 dias em lixo, 120 em buracos e terrenos), sai do mapa sem dizer que acabou.
+- **"Encerrada" não é "resolvida":** sem novos relatos (24 h em água e energia, 15 dias quando é um lugar só, 30 dias em lixo, 120 em buracos e terrenos), sai do mapa sem dizer que acabou.
 - **Marcadores nunca ficam um em cima do outro.** Quem está perto demais se afasta, com um traço até o ponto certo; o que ainda não couber vira um grupo, que abre ao tocar. A conta é refeita a cada zoom, em `src/recursos/mapa/espalhar.ts`.
 - **O site não avisa a companhia nem a prefeitura.** Por isso, cada relato aberto mostra o telefone de quem resolve. Eles e o e-mail dos termos de uso são de cada cidade e se editam no painel, em **Contatos**. O painel lembra enquanto faltar o e-mail.
 - **"Meu bairro não está na lista"** guarda só o nome e quantas vezes foi pedido, sem quem pediu. A administração cadastra ou descarta, e recebe no máximo um aviso por dia. Pedido que ninguém renova some em 120 dias.
@@ -78,6 +80,7 @@ O sistema pergunta a quem relatou, e a resposta fecha o relato ou o mantém no m
 |---|---|---|---|---|---|
 | Primeira pergunta, sem relato novo | 6 h | 3 h | 3 dias | 15 dias | 30 dias |
 
+- Água ou energia em um lugar só: 24 h.
 - Sem resposta, a espera dobra a cada vez, até o relato encerrar por prazo. "Ainda não" recomeça a contagem.
 - Quando um morador diz que acabou e ainda faltam votos, os outros são perguntados na rodada seguinte (a cada 15 minutos).
 - A notificação sai das 8h às 21h (horário de Brasília), só para quem relatou e a ativou. Os demais veem a pergunta na página inicial e no relato.
@@ -85,6 +88,15 @@ O sistema pergunta a quem relatou, e a resposta fecha o relato ou o mantém no m
 - No iPhone a notificação não tem botões: o toque abre o relato com a mesma pergunta.
 
 Os tempos ficam em `shared/categorias.ts` (`perguntarAposH`) e a lógica em `shared/regras.ts` e `servidor/tarefas/perguntas.ts`.
+
+### Relatórios, para enviar à prefeitura
+
+Em **Relatórios**, no painel: semana (segunda a domingo), quinzena (1 a 15 e 16 ao fim do mês) ou mês, em PDF ou planilha do Excel.
+
+- Entram as ocorrências registradas no período, resolvidas ou não, e as anteriores que ainda estavam abertas quando ele começou. A situação é a da hora em que o relatório é feito.
+- As ocultas pela moderação ficam de fora, e nada diz quem relatou.
+- O PDF leva até 240 fotos, só as aprovadas; o resto fica no link de cada ocorrência.
+- As contas estão em `shared/relatorio.ts` e os arquivos em `servidor/relatorio/`. O que o morador escreveu entra na planilha como texto, nunca como fórmula.
 
 ### Avisos e visitas, só para a administração
 

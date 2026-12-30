@@ -1,4 +1,4 @@
-import { CATEGORIAS } from '@shared/categorias';
+import { definicao } from '@shared/categorias';
 import { frasePessoas } from '@shared/texto';
 import type { Cidade, ComId, Ocorrencia } from '@shared/tipos';
 
@@ -6,7 +6,7 @@ export const linkOcorrencia = (o: ComId<Ocorrencia>) => `${location.origin}/${o.
 export const urlCartao = (o: ComId<Ocorrencia>) => `/cartao/${o.cidadeId}/${o.id}.png?v=${o.atualizadaEm}`;
 
 export function textoCompartilhar(o: ComId<Ocorrencia>, cidade: Cidade): string {
-  const cat = CATEGORIAS[o.categoria];
+  const cat = definicao(o);
   if (o.status === 'resolvida')
     return `*${cat.rotuloResolvida}: ${o.bairroNome}*\n${cidade.nome}/${cidade.uf}\n\nVeja: ${linkOcorrencia(o)}`;
   const chamada = cat.modo === 'interrupcao' ? 'Está assim aí também? Confirme:' : 'Passou por lá? Confirme:';

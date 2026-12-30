@@ -1,4 +1,4 @@
-import type { CategoriaId, Gravidade, SituacaoTerreno } from '@shared/categorias';
+import { CATEGORIAS, type CategoriaId, type Gravidade, type SituacaoTerreno } from '@shared/categorias';
 import { DIAS_GUARDAR_AUTORIA, contarVotos, perguntaAntecipada, perguntaAposRelato } from '@shared/regras';
 import {
   STATUS_ATIVOS,
@@ -25,7 +25,7 @@ export interface Interna extends ComId<OcorrenciaAdmin> {
 
 interface Linha {
   id: string; cidade_id: string; bairro_id: string; bairro_nome: string; categoria: CategoriaId; descricao: string;
-  gravidade: Gravidade | null; situacoes: string; lat: number; lng: number; status: StatusOcorrencia; visivel: number;
+  gravidade: Gravidade | null; situacoes: string; lat: number; lng: number; no_ponto: number; status: StatusOcorrencia; visivel: number;
   relatos: number; votos_resolvido: number; denuncias: number; criada_em: number; atualizada_em: number;
   ultimo_relato_em: number; perguntar_em: number; perguntada_em: number | null; resolvida_em: number | null;
   autor_uid: string | null; autor_rede: string | null; fotos_enviadas: number; mantida: number;
@@ -41,6 +41,7 @@ const daLinha = (l: Linha): Interna => ({
   gravidade: l.gravidade,
   situacoes: lista<SituacaoTerreno>(l.situacoes),
   local: { lat: l.lat, lng: l.lng },
+  noPonto: Boolean(l.no_ponto) || CATEGORIAS[l.categoria].modo === 'local',
   status: l.status,
   visivel: Boolean(l.visivel),
   relatos: l.relatos,
@@ -82,7 +83,7 @@ export const buscarOcorrencia = async (cidadeId: string, id: string, c: Conexao 
 /** Campo por campo, de propósito: coluna nova no banco não vai parar no site sem alguém decidir. */
 export const publica = (o: Interna): ComId<Ocorrencia> => ({
   id: o.id, cidadeId: o.cidadeId, bairroId: o.bairroId, bairroNome: o.bairroNome, categoria: o.categoria,
-  descricao: o.descricao, gravidade: o.gravidade, situacoes: o.situacoes, local: o.local, status: o.status,
+  descricao: o.descricao, gravidade: o.gravidade, situacoes: o.situacoes, local: o.local, noPonto: o.noPonto, status: o.status,
   visivel: o.visivel, relatos: o.relatos, votosResolvido: o.votosResolvido, fotos: o.fotos, fotosPendentes: o.fotosPendentes,
   criadaEm: o.criadaEm, atualizadaEm: o.atualizadaEm, ultimoRelatoEm: o.ultimoRelatoEm, perguntadaEm: o.perguntadaEm,
   resolvidaEm: o.resolvidaEm,
@@ -168,7 +169,7 @@ export async function somarRelato(v: Voto) {
     const votos = antes?.resolvido ? (await votosDe(tx, oc.id, oc.relatos)).contam : oc.votosResolvido;
     await tx.mudar(
       'UPDATE ocorrencias SET relatos = ?, votos_resolvido = ?, atualizada_em = ?, ultimo_relato_em = ?, perguntar_em = ? WHERE id = ?',
-      [oc.relatos + (antes?.relatou ? 0 : 1), votos, agora, agora, perguntaAposRelato(oc.categoria, agora), oc.id],
+      [oc.relatos + (antes?.relatou ? 0 : 1), votos, agora, agora, perguntaAposRelato(oc, agora), oc.id],
     );
     return { jaTinhaRelatado: Boolean(antes?.relatou && !antes.resolvido) };
   });
@@ -189,7 +190,7 @@ export async function votarResolvido(v: Voto) {
     const { contam, faltam } = await votosDe(tx, oc.id, oc.relatos);
     if (!mudou) return { faltam };
     // Alguém disse que acabou: em vez de esperar os outros lembrarem, o sistema pergunta a eles na próxima rodada
-    const quando = Math.min(perguntaAntecipada(oc.categoria, oc.perguntadaEm, agora), oc.perguntarEm);
+    const quando = Math.min(perguntaAntecipada(oc, oc.perguntadaEm, agora), oc.perguntarEm);
     await tx.mudar('UPDATE ocorrencias SET votos_resolvido = ?, atualizada_em = ?, perguntar_em = ? WHERE id = ?', [contam, agora, quando, oc.id]);
     if (faltam === 0) await mudarStatus(tx, oc, 'resolvida', 'moradores');
     return { faltam };

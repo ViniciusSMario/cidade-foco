@@ -1,7 +1,7 @@
 import L from 'leaflet';
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { CircleMarker, Marker, Polyline, useMap } from 'react-leaflet';
-import { CATEGORIAS, LISTA_CATEGORIAS } from '@shared/categorias';
+import { CATEGORIAS, LISTA_CATEGORIAS, definicao } from '@shared/categorias';
 import { ICONES } from '@shared/icones';
 import { CORES } from '@shared/marca';
 import { frasePessoas, plural, rotuloStatus } from '@shared/texto';
@@ -102,8 +102,8 @@ export function Problemas({ itens, ativaId, aoAbrir }: { itens: ComId<Ocorrencia
       .sort((a, b) => CATEGORIAS[a.categoria].ordem - CATEGORIAS[b.categoria].ordem || a.id.localeCompare(b.id))
       .map((o) => {
         const { x, y } = mapa.project([o.local.lat, o.local.lng], zoom);
-        // Água e energia valem para o bairro inteiro, então são elas que cedem o lugar a quem tem ponto exato
-        const cede = o.id === ativaId ? 0 : CATEGORIAS[o.categoria].modo === 'interrupcao' ? 4 : 1;
+        // Quem vale para o bairro inteiro cede o lugar a quem tem ponto exato
+        const cede = o.id === ativaId ? 0 : definicao(o).modo === 'interrupcao' ? 4 : 1;
         return { id: o.id, x, y, raio: tamanhoPino(o) / 2 + 1, cede };
       });
     const semGrupo = zoom >= ZOOM_SEM_GRUPO;
@@ -142,8 +142,8 @@ function MarcadorDeProblema(p: { o: ComId<Ocorrencia>; posicao: L.LatLng; zoom: 
   const mapa = useMap();
   const { o, posicao, zoom } = p;
   const real: [number, number] = [o.local.lat, o.local.lng];
-  const cat = CATEGORIAS[o.categoria];
-  // Só quem tem ponto exato ganha a linha: a posição de água e energia é a do bairro, não um lugar
+  const cat = definicao(o);
+  // Só quem tem ponto exato ganha a linha: a posição de quem vale para o bairro não é um lugar
   const saiu = cat.modo === 'local' && mapa.project(real, zoom).distanceTo(mapa.project(posicao, zoom)) > tamanhoPino(o) * 0.3;
   return (
     <>

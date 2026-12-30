@@ -84,6 +84,8 @@ export interface Ocorrencia {
   gravidade: Gravidade | null;
   situacoes: SituacaoTerreno[];
   local: Ponto;
+  /** `local` é o lugar do problema. Falso em água e energia que faltam no bairro: aí ele é só o meio do bairro. */
+  noPonto: boolean;
   status: StatusOcorrencia;
   visivel: boolean;
   relatos: number;
@@ -265,6 +267,8 @@ export interface RegistrarEntrada {
   gravidade?: Gravidade;
   situacoes?: SituacaoTerreno[];
   local?: Ponto;
+  /** Água e energia: falta só no ponto marcado, e não no bairro. Sem isto, `local` é ignorado. */
+  noPonto?: boolean;
   /** A pessoa viu o relato parecido e disse que é outro problema. */
   ehOutroProblema?: boolean;
 }
@@ -326,7 +330,8 @@ export interface ModerarEntrada {
     | { tipo: 'visibilidade'; visivel: boolean }
     | { tipo: 'foto'; caminho: string; aprovar: boolean }
     | { tipo: 'removerFoto'; caminho: string }
-    | { tipo: 'editar'; descricao: string; bairroId: string }
+    /** Com `local`, água e energia do bairro passam a valer só para aquele ponto. */
+    | { tipo: 'editar'; descricao: string; bairroId: string; local?: Ponto }
     | { tipo: 'bloquearAutor'; redeTambem?: boolean }
     | { tipo: 'excluir' };
 }

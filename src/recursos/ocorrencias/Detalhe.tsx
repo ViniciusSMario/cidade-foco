@@ -1,7 +1,7 @@
 import { ArrowLeft, Copy, Flag, ImageDown, MessageCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { CATEGORIAS, ROTULO_GRAVIDADE, ROTULO_SITUACAO } from '@shared/categorias';
+import { ROTULO_GRAVIDADE, ROTULO_SITUACAO, definicao } from '@shared/categorias';
 import { devePerguntar, votosNecessarios } from '@shared/regras';
 import { frasePessoas, plural, tituloOcorrencia } from '@shared/texto';
 import { STATUS_ATIVOS, type ComId, type Confirmacao, type DetalheOcorrencia, type EventoHistorico, type Ocorrencia } from '@shared/tipos';
@@ -9,6 +9,7 @@ import { useCidade } from '@/app/CidadeProvedor';
 import { diaHora, haQuanto, useAgora } from '@/app/tempo';
 import { useAvisar } from '@/componentes/Avisador';
 import { Botao, BotaoLink, CAMPO, Espera, Recado, SeloStatus, Vazio } from '@/componentes/basicos';
+import { Galeria } from '@/componentes/Galeria';
 import { Losango } from '@/componentes/simbolos';
 import { Telefones } from '@/componentes/Telefones';
 import { denunciarOcorrencia } from '@/servidor/acoes';
@@ -17,8 +18,6 @@ import { mensagemErro } from '@/servidor/pedir';
 import { useControleMapa } from '../mapa/controle';
 import { enviarCartao, linkOcorrencia, linkWhatsApp, textoCompartilhar, urlCartao } from './compartilhar';
 import { Pergunta, ReceberPergunta, useVotar } from './Pergunta';
-
-export const urlFoto = (caminho: string) => `/fotos/${caminho}`;
 
 export function Detalhe() {
   const { ocorrenciaId = '' } = useParams();
@@ -31,7 +30,7 @@ export function Detalhe() {
 
   const lat = o?.local.lat;
   const lng = o?.local.lng;
-  const interrupcao = o && CATEGORIAS[o.categoria].modo === 'interrupcao';
+  const interrupcao = o && definicao(o).modo === 'interrupcao';
   useEffect(() => {
     if (lat !== undefined && lng !== undefined) focar({ lat, lng }, interrupcao ? 15 : 17);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -66,7 +65,7 @@ export function Detalhe() {
 
 function Conteudo({ o, minha, historico }: { o: ComId<Ocorrencia>; minha: Confirmacao | null; historico: ComId<EventoHistorico>[] }) {
   const agora = useAgora();
-  const cat = CATEGORIAS[o.categoria];
+  const cat = definicao(o);
   const ativa = STATUS_ATIVOS.includes(o.status);
   return (
     <>
@@ -101,24 +100,7 @@ function Conteudo({ o, minha, historico }: { o: ComId<Ocorrencia>; minha: Confir
       )}
       {o.descricao && <p className="mt-3 text-lg leading-snug break-words whitespace-pre-line">{o.descricao}</p>}
 
-      {o.fotos.length > 0 && (
-        <ul className="mt-4 grid grid-cols-2 gap-2">
-          {o.fotos.map((f, i) => (
-            <li key={f.caminho} className="first:col-span-2">
-              <a href={urlFoto(f.caminho)} target="_blank" rel="noreferrer">
-                <img
-                  src={urlFoto(f.caminho)}
-                  width={f.largura}
-                  height={f.altura}
-                  loading="lazy"
-                  alt={`Foto ${i + 1} do relato: ${cat.problema.toLowerCase()} em ${o.bairroNome}`}
-                  className="max-h-80 w-full rounded-lg bg-fundo object-cover"
-                />
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
+      {o.fotos.length > 0 && <Galeria key={o.id} fotos={o.fotos} descricao={`${cat.problema.toLowerCase()} em ${o.bairroNome}`} />}
       {o.fotosPendentes > 0 && (
         <p className="mt-3 text-sm text-tinta-2">
           {plural(o.fotosPendentes, 'foto aguardando análise', 'fotos aguardando análise')} antes de aparecer aqui.
@@ -135,7 +117,7 @@ function Conteudo({ o, minha, historico }: { o: ComId<Ocorrencia>; minha: Confir
 }
 
 function Votar({ o, minha }: { o: ComId<Ocorrencia>; minha: Confirmacao | null }) {
-  const cat = CATEGORIAS[o.categoria];
+  const cat = definicao(o);
   const agora = useAgora();
   const relatei = Boolean(minha?.relatou && !minha.resolvido);
   const disseResolvido = Boolean(minha?.resolvido);
@@ -172,7 +154,7 @@ function Fechada({ o }: { o: ComId<Ocorrencia> }) {
           ? `Fechado em ${diaHora(o.resolvidaEm ?? o.atualizadaEm)}.`
           : 'Ninguém confirmou este relato nos últimos tempos, então ele saiu do mapa. Isso não quer dizer que foi resolvido.'}
       </p>
-      <BotaoLink to={`/${o.cidadeId}/registrar?categoria=${o.categoria}&bairro=${o.bairroId}`} className="mt-3">
+      <BotaoLink to={`/${o.cidadeId}/registrar?categoria=${o.categoria}&bairro=${o.bairroId}${definicao(o).noPonto && o.noPonto ? '&tipo=ponto' : ''}`} className="mt-3">
         O problema voltou
       </BotaoLink>
     </div>

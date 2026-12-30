@@ -1,4 +1,4 @@
-import { CATEGORIAS, type CategoriaId } from './categorias';
+import { definicao } from './categorias';
 import { STATUS_ATIVOS, type Confirmacao, type Ocorrencia, type VotoResolvido } from './tipos';
 
 /** Quantas pessoas precisam dizer "voltou / foi resolvido" para mudar o status. */
@@ -25,31 +25,32 @@ export const denunciasParaOcultar = (relatos: number) => Math.max(3, Math.ceil(r
 
 /* ---------- "Já voltou?": a pergunta feita a quem relatou ---------- */
 
-const espera = (c: CategoriaId) => CATEGORIAS[c].perguntarAposH * 3_600_000;
+type Tipo = Pick<Ocorrencia, 'categoria' | 'noPonto'>;
+const espera = (o: Tipo) => definicao(o).perguntarAposH * 3_600_000;
 
 /** Um relato (novo ou renovado) adia a pergunta: quem falou agora não precisa ser perguntado. */
-export const perguntaAposRelato = (c: CategoriaId, agora: number) => agora + espera(c);
+export const perguntaAposRelato = (o: Tipo, agora: number) => agora + espera(o);
 
 /** Sem resposta, espera o dobro a cada vez (3 h, 6 h, 12 h...), para lembrar sem insistir. */
-export function perguntaSeguinte(c: CategoriaId, ultimoRelato: number, agora: number): number {
-  let e = espera(c);
+export function perguntaSeguinte(o: Tipo, ultimoRelato: number, agora: number): number {
+  let e = espera(o);
   while (ultimoRelato + e <= agora) e *= 2;
-  return Math.max(ultimoRelato + e, agora + espera(c) / 2);
+  return Math.max(ultimoRelato + e, agora + espera(o) / 2);
 }
 
 /** Um vizinho disse que acabou: pergunta logo aos outros, mas nunca duas vezes seguidas. */
-export const perguntaAntecipada = (c: CategoriaId, ultimaPergunta: number | null, agora: number) =>
-  ultimaPergunta === null ? agora : Math.max(agora, ultimaPergunta + espera(c) / 2);
+export const perguntaAntecipada = (o: Tipo, ultimaPergunta: number | null, agora: number) =>
+  ultimaPergunta === null ? agora : Math.max(agora, ultimaPergunta + espera(o) / 2);
 
 /** Vale a pena perguntar a esta pessoa? Só a quem relatou, não disse que acabou e não respondeu há pouco. */
 export function devePerguntar(
   minha: Pick<Confirmacao, 'relatou' | 'resolvido' | 'em'> | null | undefined,
-  oc: Pick<Ocorrencia, 'categoria' | 'status' | 'perguntadaEm'>,
+  oc: Tipo & Pick<Ocorrencia, 'status' | 'perguntadaEm'>,
   agora: number,
 ): boolean {
   if (!minha?.relatou || minha.resolvido || !STATUS_ATIVOS.includes(oc.status)) return false;
   const falou = minha.em;
-  return (oc.perguntadaEm ?? 0) > falou || agora - falou >= espera(oc.categoria);
+  return (oc.perguntadaEm ?? 0) > falou || agora - falou >= espera(oc);
 }
 
 /** "2026-12-28", no horário de Brasília. */
@@ -79,6 +80,8 @@ export const DIAS_PEDIDO_BAIRRO = 120;
 export const MAX_FOTOS = 3;
 /** O site já manda a foto em JPEG, com até LADO_FOTO de cada lado. O servidor não aceita mais que isso. */
 export const LADO_FOTO = 1600;
+/** Cópia leve, para a galeria e o painel. A inteira só carrega quando alguém abre a foto. */
+export const LADO_FOTO_PEQUENA = 900;
 export const MAX_BYTES_FOTO = 4 * 1024 * 1024;
 /** Depois de criar o relato, a pessoa tem este tempo para as fotos chegarem. */
 export const MINUTOS_JUNTAR_FOTO = 30;

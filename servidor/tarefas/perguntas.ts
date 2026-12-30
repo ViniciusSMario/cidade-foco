@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { CATEGORIAS } from '@shared/categorias';
+import { definicao } from '@shared/categorias';
 import { DIAS_CHAVE_PERGUNTA, perguntaSeguinte } from '@shared/regras';
 import { plural } from '@shared/texto';
 import { STATUS_ATIVOS, type Aparelho } from '@shared/tipos';
@@ -16,12 +16,12 @@ async function abrirRodada(cidadeId: string, id: string, agora: number): Promise
   const { r } = await alterar(cidadeId, id, async (tx, oc) => {
     // Alguém pode ter relatado, fechado ou ocultado entre a busca e agora
     if (!oc.visivel || !STATUS_ATIVOS.includes(oc.status) || oc.perguntarEm > agora) return null;
-    const cat = CATEGORIAS[oc.categoria];
+    const cat = definicao(oc);
     // Prestes a encerrar por prazo: a resposta chegaria com o relato já fechado
     const vencida = agora - oc.ultimoRelatoEm >= cat.horasSemRelato * HORA;
     const vaiEncerrar = vencida && (oc.status === 'aberta' || cat.modo === 'interrupcao');
     await tx.mudar('UPDATE ocorrencias SET perguntar_em = ?, perguntada_em = ? WHERE id = ?', [
-      perguntaSeguinte(oc.categoria, oc.ultimoRelatoEm, agora), vaiEncerrar ? oc.perguntadaEm : agora, id,
+      perguntaSeguinte(oc, oc.ultimoRelatoEm, agora), vaiEncerrar ? oc.perguntadaEm : agora, id,
     ]);
     return vaiEncerrar ? null : oc;
   });
@@ -31,7 +31,7 @@ async function abrirRodada(cidadeId: string, id: string, agora: number): Promise
 async function perguntar(cidadeId: string, id: string, agora: number, enviar: Entregar): Promise<number> {
   const oc = await abrirRodada(cidadeId, id, agora);
   if (!oc) return 0;
-  const cat = CATEGORIAS[oc.categoria];
+  const cat = definicao(oc);
   const pessoas = await banco.linhas<Aparelho & { uid: string }>(
     `SELECT i.uid, i.endpoint, i.p256dh, i.auth FROM confirmacoes c JOIN inscricoes i ON i.uid = c.uid AND i.cidade_id = ?
      WHERE c.ocorrencia_id = ? AND c.relatou = 1 AND c.resolvido = 0 AND i.perguntas = 1`,

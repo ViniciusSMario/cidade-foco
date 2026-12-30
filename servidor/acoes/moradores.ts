@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { CATEGORIAS, GRAVIDADES, SITUACOES_TERRENO } from '@shared/categorias';
+import { CATEGORIAS, GRAVIDADES, SITUACOES_TERRENO, definicao } from '@shared/categorias';
 import { aproximar, celula, celulasVizinhas, dentroDosLimites, distanciaM } from '@shared/geo';
 import {
   DIAS_PEDIDO_BAIRRO, MAX_BYTES_FOTO, MAX_FOTOS, MINUTOS_JUNTAR_FOTO, denunciasParaOcultar, diaBrasilia, perguntaAposRelato, votosNecessarios,
@@ -31,6 +31,7 @@ const esquemaRegistrar = z.object({
   gravidade: z.enum(GRAVIDADES).optional(),
   situacoes: z.array(z.enum(SITUACOES_TERRENO)).max(SITUACOES_TERRENO.length).default([]),
   local: ponto.optional(),
+  noPonto: z.boolean().default(false),
   ehOutroProblema: z.boolean().default(false),
 });
 
@@ -44,8 +45,10 @@ export const registrarOcorrencia = deMorador(esquemaRegistrar, async (e, { uid, 
   if (!bairro) throw new Erro('dados-invalidos', 'Escolha um bairro da lista.');
   if (!cidade.categorias.includes(e.categoria)) throw new Erro('dados-invalidos', 'Esta categoria não está disponível na cidade.');
 
-  const cat = CATEGORIAS[e.categoria];
+  const cat = definicao(e);
   const ehLocal = cat.modo === 'local';
+  // Água ou energia faltando em um lugar só, como a praça
+  const soNoPonto = ehLocal && CATEGORIAS[e.categoria].modo === 'interrupcao';
   if (ehLocal && !e.local) throw new Erro('dados-invalidos', 'Marque o ponto no mapa.');
   if (ehLocal && !dentroDosLimites(e.local!, cidade.limites)) throw new Erro('dados-invalidos', 'O ponto marcado fica fora da cidade.');
   if (e.categoria === 'buracos' && !e.gravidade) throw new Erro('dados-invalidos', 'Informe a gravidade do buraco.');
@@ -53,13 +56,13 @@ export const registrarOcorrencia = deMorador(esquemaRegistrar, async (e, { uid, 
 
   await consumirLimite('registrar', uid, rede);
 
-  // Água e energia: qualquer posição enviada é ignorada. Vale o centro do bairro.
+  // Água e energia no bairro: qualquer posição enviada é ignorada. Vale o centro do bairro.
   const local = aproximar(ehLocal ? e.local! : bairro);
   const jaAbertas = (c: Conexao) =>
     buscarOcorrencias(
       ehLocal
-        ? 'cidade_id = ? AND categoria = ? AND visivel = 1 AND status IN (?) AND celula IN (?) LIMIT 100'
-        : 'cidade_id = ? AND categoria = ? AND visivel = 1 AND status IN (?) AND bairro_id = ? LIMIT 1',
+        ? `cidade_id = ? AND categoria = ? AND visivel = 1 AND status IN (?) AND celula IN (?) ${soNoPonto ? 'AND no_ponto = 1' : ''} LIMIT 100`
+        : 'cidade_id = ? AND categoria = ? AND visivel = 1 AND status IN (?) AND bairro_id = ? AND no_ponto = 0 LIMIT 1',
       [e.cidadeId, e.categoria, STATUS_ATIVOS, ehLocal ? celulasVizinhas(local) : e.bairroId],
       c,
     );
@@ -93,13 +96,13 @@ export const registrarOcorrencia = deMorador(esquemaRegistrar, async (e, { uid, 
 
     const agora = Date.now();
     await tx.mudar(
-      `INSERT INTO ocorrencias (id, cidade_id, bairro_id, bairro_nome, categoria, descricao, gravidade, situacoes, lat, lng, celula,
+      `INSERT INTO ocorrencias (id, cidade_id, bairro_id, bairro_nome, categoria, descricao, gravidade, situacoes, lat, lng, celula, no_ponto,
         status, visivel, relatos, votos_resolvido, denuncias, criada_em, atualizada_em, ultimo_relato_em, perguntar_em, autor_uid, autor_rede)
        VALUES (?)`,
       [[
         id, e.cidadeId, e.bairroId, bairro.nome, e.categoria, limparDescricao(e.descricao, { ocultarNumeroDaCasa: true }),
         e.categoria === 'buracos' ? e.gravidade! : null, JSON.stringify(e.categoria === 'terrenos' ? [...new Set(e.situacoes)] : []),
-        local.lat, local.lng, celula(local), 'aberta', 1, 1, 0, 0, agora, agora, agora, perguntaAposRelato(e.categoria, agora), uid, codigoDoAutor,
+        local.lat, local.lng, celula(local), soNoPonto, 'aberta', 1, 1, 0, 0, agora, agora, agora, perguntaAposRelato(e, agora), uid, codigoDoAutor,
       ]],
     );
     await tx.mudar(
@@ -209,7 +212,6 @@ export const enviarFoto = deMorador(esquemaFoto, async ({ cidadeId, ocorrenciaId
     const oc = await buscarOcorrencia(cidadeId, ocorrenciaId, tx);
     if (!oc?.visivel) throw indisponivel();
     if (oc.autorUid !== uid) throw new Erro('sem-permissao', 'Só quem criou o relato pode juntar fotos.');
-    if (!CATEGORIAS[oc.categoria].aceitaFoto) throw new Erro('dados-invalidos', 'Este tipo de relato não leva foto.');
     if (Date.now() - oc.criadaEm > MINUTOS_JUNTAR_FOTO * 60_000)
       throw new Erro('fora-de-hora', 'O prazo para juntar fotos a este relato acabou.');
     if (oc.fotosEnviadas >= MAX_FOTOS) throw new Erro('muitos-envios', `Cada relato aceita até ${MAX_FOTOS} fotos.`);

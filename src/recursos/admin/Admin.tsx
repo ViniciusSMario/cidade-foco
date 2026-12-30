@@ -18,6 +18,7 @@ import { FotosPendentes } from './FotosPendentes';
 import { Ocorrencias } from './Ocorrencias';
 import { usePedidosBairro } from './PedidosBairro';
 import { RelatoChegando } from './RelatosNovos';
+import { Relatorios } from './Relatorios';
 
 const Contexto = createContext<EuNoPainel | null>(null);
 export const useAdmin = () => use(Contexto)!;
@@ -72,6 +73,7 @@ function Painel() {
             <Route path="comunicados" element={<ComunicadosAdmin />} />
             <Route path="bairros" element={<Bairros />} />
             <Route path="contatos" element={<Contatos />} />
+            <Route path="relatorios" element={<Relatorios />} />
             <Route path="estatisticas" element={<Estatisticas />} />
           </Route>
         </Route>
@@ -163,6 +165,7 @@ function Moldura() {
               <NavLink end to={`/admin/${atual}`} className={item}>Ocorrências</NavLink>
               <NavLink to={`/admin/${atual}/fotos`} className={item}>Fotos</NavLink>
               <NavLink to={`/admin/${atual}/comunicados`} className={item}>Comunicados</NavLink>
+              <NavLink to={`/admin/${atual}/relatorios`} className={item}>Relatórios</NavLink>
               <NavLink to={`/admin/${atual}/estatisticas`} className={item}>Estatísticas</NavLink>
               <NavLink to={`/admin/${atual}/bairros`} className={item}>
                 Bairros

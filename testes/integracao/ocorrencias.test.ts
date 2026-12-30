@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { encerrarParadas } from '../../servidor/tarefas/limpeza';
 import { CENTRO, SITE, aparelhoFalso, ate, banco, criarCidade, erro, fecharTudo, ler, pessoa } from './apoio';
@@ -67,6 +68,50 @@ describe('água e energia', () => {
     expect(minhas).toEqual({ [r.ocorrenciaId]: expect.objectContaining({ autor: false, relatou: true, resolvido: true }) });
     expect((await beto.ler<{ id: string }[]>(`/api/cidades/${C}/resolvidas`)).map((o) => o.id)).toEqual(expect.arrayContaining([r.ocorrenciaId, so.ocorrenciaId]));
     expect((await beto.mapa()).abertas.some((o) => o.id === r.ocorrenciaId)).toBe(false);
+  });
+});
+
+describe('água e energia em um lugar só', () => {
+  const praca = (bairroId: string, lat: number, categoria: 'agua' | 'energia' = 'agua') =>
+    ({ categoria, bairroId, noPonto: true, local: { lat, lng: CENTRO.lng }, descricao: 'Na praça' }) as const;
+  it('guarda o ponto, aceita foto e não se mistura com a falta no bairro', async () => {
+    const [ana, beto, caio] = await gente(3);
+    const bairro = await caio.registrar({ categoria: 'agua', bairroId: 'b12' });
+    const r = await ana.registrar(praca('b12', -21.57012));
+    expect(r.resultado).toBe('criada');
+    expect(await ler(C, r.ocorrenciaId)).toMatchObject({ noPonto: true, local: { lat: -21.5701, lng: CENTRO.lng }, bairroId: 'b12' });
+    expect(await ler(C, bairro.ocorrenciaId)).toMatchObject({ noPonto: false });
+    // Quem relata a falta no bairro soma no relato do bairro, e não no da praça
+    expect(await beto.registrar({ categoria: 'agua', bairroId: 'b12' })).toMatchObject({ resultado: 'somada', ocorrenciaId: bairro.ocorrenciaId });
+    // Outra pessoa na mesma praça é avisada do relato que já existe
+    expect(await beto.registrar(praca('b12', -21.5702))).toMatchObject({ resultado: 'parecida', ocorrenciaId: r.ocorrenciaId });
+    const m = await ana.mapa();
+    expect(m.abertas.find((o) => o.id === r.ocorrenciaId)).toMatchObject({ noPonto: true });
+    const jpg = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#888' } }).jpeg().toBuffer();
+    expect(await ana.enviarFoto(r.ocorrenciaId, jpg)).toEqual({ emAnalise: true });
+    expect(await caio.enviarFoto(bairro.ocorrenciaId, jpg)).toEqual({ emAnalise: true });
+  });
+  it('o relato do bairro no mesmo lugar não conta como repetido', async () => {
+    const [ana, beto] = await gente(2);
+    // b13 fica bem no ponto marcado
+    const bairro = await ana.registrar({ categoria: 'energia', bairroId: 'b13' });
+    const { local } = (await ler(C, bairro.ocorrenciaId))!;
+    expect(await beto.registrar(praca('b13', local.lat, 'energia'))).toMatchObject({ resultado: 'criada' });
+  });
+  it('exige o ponto, dentro da cidade', async () => {
+    const [ana] = await gente(1);
+    await expect(ana.registrar({ ...praca('b12', -21.57), local: undefined })).rejects.toEqual(erro('dados-invalidos'));
+    await expect(ana.registrar(praca('b12', -23.5))).rejects.toEqual(erro('dados-invalidos'));
+  });
+  it('fica no mapa por 15 dias sem confirmação, e não por 24 horas', async () => {
+    const [ana] = await gente(1);
+    const { ocorrenciaId: novo } = await ana.registrar(praca('b11', -21.53));
+    const { ocorrenciaId: velho } = await ana.registrar(praca('b11', -21.54));
+    const parado = (id: string, dias: number) => banco.mudar('UPDATE ocorrencias SET ultimo_relato_em = ? WHERE id = ?', [Date.now() - dias * 86_400_000, id]);
+    await parado(novo, 14);
+    await parado(velho, 15.1);
+    await encerrarParadas();
+    expect([(await ler(C, novo))!.status, (await ler(C, velho))!.status]).toEqual(['aberta', 'encerrada']);
   });
 });
 

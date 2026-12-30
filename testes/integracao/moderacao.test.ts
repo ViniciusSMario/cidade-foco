@@ -1,10 +1,11 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { get } from 'node:http';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { config } from '../../servidor/base/config';
 import { arquivoDaFoto } from '../../servidor/base/fotos';
+import { caminhoPequena } from '../../shared/texto';
 import { CENTRO, SITE, aparelhoFalso, banco, criarCidade, erro, fecharTudo, ler, pessoa, type Pessoa } from './apoio';
 
 const C = 'cidade-painel';
@@ -23,7 +24,13 @@ beforeAll(async () => {
 afterAll(fecharTudo);
 
 const pendentes = async (id: string) => (await admin.detalheAdmin(id)).autoria.fotosPendentes;
-const existe = (caminho: string) => existsSync(arquivoDaFoto(caminho));
+const pequenaDe = (caminho: string) => caminhoPequena(arquivoDaFoto(caminho));
+/** A foto e a cópia leve andam juntas: ou as duas, ou nenhuma. */
+const existe = (caminho: string) => {
+  const [inteira, pequena] = [existsSync(arquivoDaFoto(caminho)), existsSync(pequenaDe(caminho))];
+  expect(pequena).toBe(inteira);
+  return inteira;
+};
 const abrir = async (p: Pessoa, caminho: string) => {
   const r = await p.pedir(`/fotos/${caminho}`);
   return { status: r.status, cache: r.headers.get('cache-control'), tipo: r.headers.get('content-type') };
@@ -50,20 +57,37 @@ describe('fotos', () => {
     expect(await ler(C, id)).toMatchObject({ fotos: [], fotosPendentes: 1 });
 
     const [{ caminho }] = await pendentes(id);
-    const meta = await sharp(readFileSync(arquivoDaFoto(caminho))).metadata();
-    expect(meta.exif).toBeUndefined();
-    expect(meta.width).toBe(1400);
+    for (const [arquivo, largura] of [[arquivoDaFoto(caminho), 1600], [pequenaDe(caminho), 900]] as const) {
+      const meta = await sharp(readFileSync(arquivo)).metadata();
+      expect(meta).toMatchObject({ width: largura, format: 'webp' });
+      expect(meta.exif).toBeUndefined();
+    }
 
     // Nem quem enviou vê antes da aprovação; só a administração desta cidade
-    for (const p of [ana, deFora]) expect((await abrir(p, caminho)).status).toBe(404);
-    expect(await abrir(admin, caminho)).toEqual({ status: 200, cache: 'private, no-store', tipo: 'image/jpeg' });
+    for (const c of [caminho, caminhoPequena(caminho)]) {
+      for (const p of [ana, deFora]) expect((await abrir(p, c)).status).toBe(404);
+      expect(await abrir(admin, c)).toEqual({ status: 200, cache: 'private, no-store', tipo: 'image/webp' });
+    }
     expect(await admin.ler(`/api/painel/${C}/fotos`)).toMatchObject([{ ocorrencia: { id }, pendentes: [{ caminho }] }]);
 
     await admin.moderar(id, { tipo: 'foto', caminho, aprovar: true });
-    expect(await ler(C, id)).toMatchObject({ fotos: [{ caminho, largura: 1400 }], fotosPendentes: 0 });
-    expect(await abrir(ana, caminho)).toEqual({ status: 200, cache: 'private, max-age=3600', tipo: 'image/jpeg' });
+    expect(await ler(C, id)).toMatchObject({ fotos: [{ caminho, largura: 1600 }], fotosPendentes: 0 });
+    for (const c of [caminho, caminhoPequena(caminho)]) expect(await abrir(ana, c)).toEqual({ status: 200, cache: 'private, max-age=3600', tipo: 'image/webp' });
     await expect(admin.moderar(id, { tipo: 'foto', caminho, aprovar: false })).rejects.toEqual(erro('nao-encontrado'));
     expect(existe(caminho)).toBe(true);
+  });
+  it('as fotos antigas, em JPEG e sem cópia leve, continuam abrindo', async () => {
+    const dora = await pessoa(C);
+    const { ocorrenciaId: id } = await dora.registrar({ categoria: 'lixo', bairroId: 'b2', local: { lat: -21.69, lng: CENTRO.lng } });
+    await dora.enviarFoto(id, await fotoComGps(300, 200));
+    const [{ caminho }] = await pendentes(id);
+    const antiga = caminho.replace('.webp', '.jpg');
+    renameSync(arquivoDaFoto(caminho), arquivoDaFoto(antiga));
+    rmSync(pequenaDe(caminho));
+    await banco.mudar('UPDATE fotos SET caminho = ?, aprovada = 1 WHERE caminho = ?', [antiga, caminho]);
+    for (const c of [antiga, caminhoPequena(antiga)]) expect(await abrir(dora, c)).toMatchObject({ status: 200, tipo: 'image/jpeg' });
+    await admin.moderar(id, { tipo: 'removerFoto', caminho: antiga });
+    expect(existe(antiga)).toBe(false);
   });
   it('sai do ar junto com o relato e volta com ele', async () => {
     const caio = await pessoa(C);
@@ -114,7 +138,8 @@ describe('fotos', () => {
     const r = await Promise.allSettled(Array.from({ length: 5 }, () => beto.enviarFoto(ocorrenciaId, jpg)));
     expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(3);
     expect((await ler(C, ocorrenciaId))!.fotosPendentes).toBe(3);
-    expect(readdirSync(join(config.pastaFotos, ocorrenciaId))).toHaveLength(3);
+    // Três fotos, cada uma com a cópia leve
+    expect(readdirSync(join(config.pastaFotos, ocorrenciaId))).toHaveLength(6);
   });
   it('não abre nada fora da pasta de fotos', async () => {
     // Pedido cru: o fetch arrumaria o endereço antes de enviar
@@ -150,6 +175,24 @@ describe('painel', () => {
     ]);
     await admin.moderar(id, { tipo: 'editar', descricao: 'Corrigida', bairroId: 'b4' });
     expect(await ler(C, id)).toMatchObject({ bairroId: 'b4', bairroNome: 'Bairro 4', descricao: 'Corrigida' });
+  });
+  it('transforma a falta do bairro em um ponto só, e corrige o ponto de um buraco', async () => {
+    const { ocorrenciaId: id } = await (await pessoa(C)).registrar({ categoria: 'agua', bairroId: 'b12', descricao: 'Sem água na praça' });
+    expect(await ler(C, id)).toMatchObject({ noPonto: false });
+    const corrigir = (local: object) => admin.moderar(id, { tipo: 'editar', descricao: 'Sem água na praça', bairroId: 'b12', local } as never);
+    await corrigir({ lat: -21.61234, lng: -46.88123 });
+    const oc = (await ler(C, id))!;
+    expect(oc).toMatchObject({ noPonto: true, local: { lat: -21.6123, lng: -46.8812 } });
+    // Ganha o prazo de um ponto: um dia até a pergunta, e não seis horas
+    expect(oc.perguntarEm - oc.ultimoRelatoEm).toBe(24 * 3_600_000);
+    await expect(corrigir({ lat: -23.5, lng: -46.6 })).rejects.toEqual(erro('dados-invalidos'));
+
+    const { ocorrenciaId: bur } = await (await pessoa(C)).registrar({ categoria: 'buracos', bairroId: 'b12', gravidade: 'leve', local: { lat: -21.5, lng: CENTRO.lng } });
+    await admin.moderar(bur, { tipo: 'editar', descricao: '', bairroId: 'b12', local: { lat: -21.501, lng: CENTRO.lng } });
+    expect(await ler(C, bur)).toMatchObject({ noPonto: true, local: { lat: -21.501 } });
+    // O ponto novo é o que vale para achar relatos repetidos
+    const outro = { categoria: 'buracos', bairroId: 'b12', gravidade: 'leve', local: { lat: -21.501, lng: CENTRO.lng } } as const;
+    expect(await (await pessoa(C)).registrar(outro)).toMatchObject({ resultado: 'parecida', ocorrenciaId: bur });
   });
   it('suspende quem relatou e exclui tudo, fotos inclusive', async () => {
     const spam = await pessoa(C);

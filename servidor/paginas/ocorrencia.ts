@@ -1,4 +1,4 @@
-import { CATEGORIAS } from '@shared/categorias';
+import { definicao } from '@shared/categorias';
 import { frasePessoas, rotuloStatus } from '@shared/texto';
 import type { Cidade, Ocorrencia } from '@shared/tipos';
 import { buscarCidade } from '../base/acesso';
@@ -26,7 +26,7 @@ export async function comPrevia(html: string, cidadeId: string, id: string): Pro
   const achada = await buscar(cidadeId, id).catch(() => null);
   if (!achada) return html;
   const { oc, cidade } = achada;
-  const cat = CATEGORIAS[oc.categoria];
+  const cat = definicao(oc);
   const url = `${config.urlPublica}/${cidadeId}/ocorrencia/${id}`;
   const titulo = `${oc.status === 'resolvida' ? cat.rotuloResolvida : cat.problema}: ${oc.bairroNome}`;
   const descricao = `${frasePessoas(oc.relatos)} em ${cidade.nome}/${cidade.uf}. ${rotuloStatus(oc)}.`;

@@ -1,13 +1,13 @@
 import { join } from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
-import { CATEGORIAS } from '@shared/categorias';
+import { definicao } from '@shared/categorias';
 import { ICONES } from '@shared/icones';
 import { CORES, nomeEmLinha } from '@shared/marca';
 import { frasePessoas } from '@shared/texto';
 import type { Cidade, Ocorrencia } from '@shared/tipos';
 import { RAIZ } from '../base/config';
 
-const fonte = (nome: string) => join(RAIZ, 'servidor/fontes', nome);
+export const fonte = (nome: string) => join(RAIZ, 'servidor/fontes', nome);
 
 export const escapar = (t: string) =>
   t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -44,7 +44,7 @@ const quando = (ms: number) =>
  * Resolvida troca o amarelo por branco, para não parecer alerta.
  */
 export function svgCartao(oc: Ocorrencia, cidade: Pick<Cidade, 'nome' | 'uf'>): string {
-  const cat = CATEGORIAS[oc.categoria];
+  const cat = definicao(oc);
   const resolvida = oc.status === 'resolvida';
   const titulo = resolvida ? cat.rotuloResolvida : cat.problema;
   const corpoTitulo = caber(titulo, 640, 104, 60);

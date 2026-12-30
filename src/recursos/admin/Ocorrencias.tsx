@@ -1,6 +1,7 @@
+import { MapPin } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { CATEGORIAS, ROTULO_GRAVIDADE, ROTULO_SITUACAO, type CategoriaId } from '@shared/categorias';
+import { CATEGORIAS, ROTULO_GRAVIDADE, ROTULO_SITUACAO, definicao, type CategoriaId } from '@shared/categorias';
 import { DIAS_GUARDAR_AUTORIA, DIAS_REDE_SUSPENSA } from '@shared/regras';
 import { MAX_DESCRICAO, plural, tituloOcorrencia } from '@shared/texto';
 import {
@@ -10,14 +11,16 @@ import {
   type ComId,
   type DetalheAdmin,
   type OcorrenciaAdmin,
+  type Ponto,
   type StatusOcorrencia,
 } from '@shared/tipos';
 import { diaHora, haQuanto, useAgora } from '@/app/tempo';
 import { Botao, CAMPO, Campo, Espera, Recado, SeloStatus, Vazio } from '@/componentes/basicos';
+import { Miniatura } from '@/componentes/Galeria';
 import { Losango } from '@/componentes/simbolos';
 import { useBusca, useLista } from '@/servidor/dados';
-import { urlFoto } from '../ocorrencias/Detalhe';
 import { useCidadeAdmin } from './Admin';
+import { MapaPonto } from './MapaPonto';
 import { Janela, Titulo } from './pecas';
 import { AvisoNesteAparelho } from './RelatosNovos';
 import { useModerar } from './useModerar';
@@ -125,6 +128,8 @@ function Moderar({ id, aoSair }: { id: string; aoSair: () => void }) {
   const [nota, setNota] = useState('');
   const [descricao, setDescricao] = useState('');
   const [bairroId, setBairroId] = useState('');
+  /** null = o mapa está fechado; igual ao do relato = aberto, sem mudança. */
+  const [local, setLocal] = useState<Ponto | null>(null);
   const [confirmar, setConfirmar] = useState<'' | 'excluir' | 'bloquear'>('');
   const [redeTambem, setRedeTambem] = useState(false);
 
@@ -140,6 +145,8 @@ function Moderar({ id, aoSair }: { id: string; aoSair: () => void }) {
   if (!dados || !o) return <Vazio titulo="Esta ocorrência foi excluída" />;
   const { autoria } = dados;
   const mexendo = ocupado !== '';
+  const doBairro = definicao(o).modo === 'interrupcao';
+  const mudouPonto = local !== null && local !== o.local;
   return (
     <div className="space-y-6">
       <div className="flex items-start gap-3">
@@ -158,9 +165,9 @@ function Moderar({ id, aoSair }: { id: string; aoSair: () => void }) {
         <section>
           <h3 className="font-extrabold">Fotos a analisar</h3>
           <ul className="mt-2 grid gap-3 min-[26rem]:grid-cols-2">
-            {autoria.fotosPendentes.map((f) => (
+            {autoria.fotosPendentes.map((f, i) => (
               <li key={f.caminho}>
-                <img src={urlFoto(f.caminho)} alt="Foto enviada no relato" className="aspect-4/3 w-full rounded-lg bg-fundo object-cover" />
+                <Miniatura fotos={autoria.fotosPendentes} indice={i} descricao="Foto enviada no relato" className="aspect-4/3" />
                 <div className="mt-1.5 flex gap-1.5">
                   <Botao tom="escuro" className="flex-1 !px-2" disabled={mexendo} onClick={() => moderar(id, { tipo: 'foto', caminho: f.caminho, aprovar: true }, 'Foto publicada.')}>Aprovar</Botao>
                   <Botao className="flex-1 !px-2" disabled={mexendo} onClick={() => moderar(id, { tipo: 'foto', caminho: f.caminho, aprovar: false }, 'Foto recusada e apagada.')}>Recusar</Botao>
@@ -174,9 +181,9 @@ function Moderar({ id, aoSair }: { id: string; aoSair: () => void }) {
         <section>
           <h3 className="font-extrabold">{o.visivel ? 'Fotos publicadas' : 'Fotos (fora do ar com o relato)'}</h3>
           <ul className="mt-2 grid grid-cols-3 gap-3">
-            {o.fotos.map((f) => (
+            {o.fotos.map((f, i) => (
               <li key={f.caminho}>
-                <img src={urlFoto(f.caminho)} alt="Foto do relato" className="aspect-square w-full rounded-lg bg-fundo object-cover" />
+                <Miniatura fotos={o.fotos} indice={i} descricao="Foto do relato" className="aspect-square" />
                 <Botao tom="discreto" className="w-full !px-1 text-sm" disabled={mexendo} onClick={() => moderar(id, { tipo: 'removerFoto', caminho: f.caminho }, 'Foto apagada.')}>Apagar</Botao>
               </li>
             ))}
@@ -204,9 +211,9 @@ function Moderar({ id, aoSair }: { id: string; aoSair: () => void }) {
 
       <form
         className="space-y-3 border-t border-linha pt-5"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          void moderar(id, { tipo: 'editar', descricao, bairroId }, 'Relato corrigido.');
+          if (await moderar(id, { tipo: 'editar', descricao, bairroId, local: mudouPonto ? local : undefined }, 'Relato corrigido.')) setLocal(null);
         }}
       >
         <Campo rotulo="Bairro">
@@ -217,7 +224,24 @@ function Moderar({ id, aoSair }: { id: string; aoSair: () => void }) {
         <Campo rotulo="Descrição">
           <textarea rows={3} maxLength={MAX_DESCRICAO} value={descricao} onChange={(e) => setDescricao(e.target.value)} className={CAMPO} />
         </Campo>
-        <Botao type="submit" ocupado={ocupado === `${id}:editar`} disabled={mexendo || (descricao === o.descricao && bairroId === o.bairroId)}>Salvar correção</Botao>
+        {local ? (
+          <div>
+            <p className="mb-1 font-bold">Ponto no mapa</p>
+            <MapaPonto ponto={local} zoom={17} aoMudar={setLocal} />
+            <p className="mt-1 text-sm text-tinta-2">
+              Toque no lugar certo ou arraste o marcador.
+              {doBairro && ` Ao salvar, o relato deixa de valer para o bairro todo e vira “${definicao({ ...o, noPonto: true }).problema}”.`}
+            </p>
+          </div>
+        ) : (
+          <Botao tom="discreto" className="-ml-4" onClick={() => setLocal(o.local)}>
+            <MapPin className="size-5" aria-hidden="true" /> {doBairro ? 'É em um lugar só? Marcar o ponto' : 'Corrigir o ponto no mapa'}
+          </Botao>
+        )}
+        <div className="flex gap-2">
+          <Botao type="submit" ocupado={ocupado === `${id}:editar`} disabled={mexendo || (descricao === o.descricao && bairroId === o.bairroId && !mudouPonto)}>Salvar correção</Botao>
+          {local && <Botao tom="discreto" onClick={() => setLocal(null)}>Cancelar</Botao>}
+        </div>
       </form>
 
       {autoria.denuncias.length > 0 && (

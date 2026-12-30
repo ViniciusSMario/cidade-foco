@@ -1,8 +1,10 @@
 import { z } from 'zod';
+import { CATEGORIAS } from '@shared/categorias';
+import { aproximar, celula, dentroDosLimites } from '@shared/geo';
 import { DIAS_REDE_SUSPENSA, perguntaAposRelato } from '@shared/regras';
 import { MAX_DESCRICAO, limparDescricao } from '@shared/texto';
 import { STATUS, STATUS_ATIVOS } from '@shared/tipos';
-import { deAdminDaCidade, idOcorrencia, slug } from '../base/acesso';
+import { buscarCidade, deAdminDaCidade, idOcorrencia, ponto, slug } from '../base/acesso';
 import { banco } from '../base/banco';
 import { Erro, registrar } from '../base/erro';
 import { apagarArquivo, apagarFotosDaOcorrencia } from '../base/fotos';
@@ -18,7 +20,7 @@ const esquema = z.object({
     z.object({ tipo: z.literal('visibilidade'), visivel: z.boolean() }),
     z.object({ tipo: z.literal('foto'), caminho, aprovar: z.boolean() }),
     z.object({ tipo: z.literal('removerFoto'), caminho }),
-    z.object({ tipo: z.literal('editar'), descricao: z.string().max(MAX_DESCRICAO), bairroId: slug }),
+    z.object({ tipo: z.literal('editar'), descricao: z.string().max(MAX_DESCRICAO), bairroId: slug, local: ponto.optional() }),
     z.object({ tipo: z.literal('bloquearAutor'), redeTambem: z.boolean().default(false) }),
     z.object({ tipo: z.literal('excluir') }),
   ]),
@@ -35,7 +37,7 @@ export const moderarOcorrencia = deAdminDaCidade(esquema, async ({ cidadeId, oco
         if (!reabriu) return;
         // Reabrir zera os votos de "resolvido", para a contagem recomeçar
         await tx.mudar('UPDATE ocorrencias SET votos_resolvido = 0, ultimo_relato_em = ?, perguntar_em = ?, perguntada_em = NULL WHERE id = ?', [
-          agora, perguntaAposRelato(oc.categoria, agora), id,
+          agora, perguntaAposRelato(oc, agora), id,
         ]);
         await tx.mudar('UPDATE confirmacoes SET resolvido = 0 WHERE ocorrencia_id = ?', [id]);
       });
@@ -64,15 +66,25 @@ export const moderarOcorrencia = deAdminDaCidade(esquema, async ({ cidadeId, oco
       await apagarArquivo(acao.caminho);
       break;
     }
-    case 'editar':
-      await alterar(cidadeId, id, async (tx) => {
+    case 'editar': {
+      const local = acao.local && aproximar(acao.local);
+      if (local && !dentroDosLimites(local, (await buscarCidade(cidadeId))!.limites)) throw new Erro('dados-invalidos', 'O ponto marcado fica fora da cidade.');
+      await alterar(cidadeId, id, async (tx, oc) => {
         const b = await tx.uma<{ nome: string }>('SELECT nome FROM bairros WHERE cidade_id = ? AND id = ?', [cidadeId, acao.bairroId]);
         if (!b) throw new Erro('dados-invalidos', 'Escolha um bairro da lista.');
         await tx.mudar('UPDATE ocorrencias SET descricao = ?, bairro_id = ?, bairro_nome = ?, atualizada_em = ? WHERE id = ?', [
           limparDescricao(acao.descricao, { ocultarNumeroDaCasa: true }), acao.bairroId, b.nome, agora, id,
         ]);
+        if (local) {
+          const soNoPonto = CATEGORIAS[oc.categoria].modo === 'interrupcao';
+          // Os prazos de um ponto são mais longos que os do bairro
+          await tx.mudar('UPDATE ocorrencias SET lat = ?, lng = ?, celula = ?, no_ponto = ?, perguntar_em = ? WHERE id = ?', [
+            local.lat, local.lng, celula(local), soNoPonto, Math.max(oc.perguntarEm, perguntaAposRelato({ ...oc, noPonto: true }, oc.ultimoRelatoEm)), id,
+          ]);
+        }
       });
       break;
+    }
     case 'bloquearAutor':
       await alterar(cidadeId, id, async (tx, oc) => {
         if (!oc.autorUid) throw new Erro('fora-de-hora', 'A ligação com quem relatou já foi apagada.');

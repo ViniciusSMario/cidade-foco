@@ -97,6 +97,8 @@ const VERSOES: string[][] = [
       FOREIGN KEY (admin_id) REFERENCES administradores(id) ON DELETE CASCADE) ${FIM}`,
     `CREATE TABLE tarefas (nome ${ID} PRIMARY KEY, proxima_em BIGINT NOT NULL) ${FIM}`,
   ],
+  // Água e energia que faltam em um lugar só. Nas outras categorias o ponto é sempre exato e a coluna não é lida
+  ['ALTER TABLE ocorrencias ADD COLUMN no_ponto TINYINT(1) NOT NULL DEFAULT 0'],
 ];
 
 /** Cria ou atualiza as tabelas quando o servidor liga. A trava impede dois processos de fazerem isso juntos. */

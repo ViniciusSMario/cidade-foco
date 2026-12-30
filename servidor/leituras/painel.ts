@@ -3,6 +3,7 @@ import { exigirCidade, exigirGeral, lerCidade, type Admin, type LinhaCidade } fr
 import { banco, lista } from '../base/banco';
 import { Erro } from '../base/erro';
 import { buscarOcorrencia, buscarOcorrencias, paraAdmin, type Interna } from '../base/ocorrencias';
+import { lerRelatorio } from '../relatorio/ler';
 import { lerBairros, lerComunicados, lerContatos, lerHistorico } from './cidade';
 
 const VISOES: Record<string, [string, unknown[]]> = {
@@ -49,6 +50,7 @@ const DA_CIDADE: Record<string, Leitura> = {
     banco.linhas<ComId<PedidoBairro>>('SELECT id, nome, pedidos, ultimo_em ultimoEm FROM pedidos_bairro WHERE cidade_id = ? ORDER BY pedidos DESC, ultimo_em DESC LIMIT 50', [c]),
   estatisticas: async (c, q) =>
     (await buscarOcorrencias('cidade_id = ? AND criada_em >= ? ORDER BY criada_em DESC LIMIT 5000', [c, instante(q)])).map(paraAdmin),
+  relatorio: lerRelatorio,
   visitas: (c, q) =>
     banco.linhas<VisitasDoDia>('SELECT dia, visitas, aparelhos, novos FROM visitas WHERE cidade_id = ? AND dia >= ? ORDER BY dia', [c, (q.get('desde') ?? '').slice(0, 10)]),
   chegando: async (c, q) => (await buscarOcorrencias('cidade_id = ? AND criada_em > ? ORDER BY criada_em DESC LIMIT 5', [c, instante(q)])).map(paraAdmin),

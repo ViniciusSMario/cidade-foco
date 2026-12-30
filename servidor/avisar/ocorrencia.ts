@@ -1,4 +1,4 @@
-import { CATEGORIAS } from '@shared/categorias';
+import { definicao } from '@shared/categorias';
 import { MAX_AVISOS_HORA } from '@shared/regras';
 import { frasePessoas, horaBrasilia } from '@shared/texto';
 import { STATUS_ATIVOS } from '@shared/tipos';
@@ -12,7 +12,7 @@ const ativa = (o: Interna | null) => !!o && o.visivel && STATUS_ATIVOS.includes(
 /** Decide quem avisar depois de cada mudança em um relato. antes = null quando ele acabou de nascer. */
 export async function aoMudarOcorrencia(antes: Interna | null, depois: Interna): Promise<void> {
   const { cidadeId, id } = depois;
-  const cat = CATEGORIAS[depois.categoria];
+  const cat = definicao(depois);
   const noPainel = `/admin/${cidadeId}?ocorrencia=${id}`;
   // O aviso aos moradores vem depois deste e não pode depender dele
   const aosAdmins = (m: { id: string; titulo: string; corpo: string }) =>

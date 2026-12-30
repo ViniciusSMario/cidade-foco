@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CATEGORIAS } from '@shared/categorias';
+import { definicao } from '@shared/categorias';
 import { devePerguntar } from '@shared/regras';
 import { plural } from '@shared/texto';
 import type { ComId, Confirmacao, ConfirmarEntrada, Inscricao, Ocorrencia } from '@shared/tipos';
@@ -39,7 +39,7 @@ export function useVotar(o: ComId<Ocorrencia>, relatei: boolean) {
 
 /** "A água já voltou?", com resposta em um toque. */
 export function Pergunta({ o, minha, noInicio = false }: { o: ComId<Ocorrencia>; minha: Confirmacao; noInicio?: boolean }) {
-  const cat = CATEGORIAS[o.categoria];
+  const cat = definicao(o);
   const agora = useAgora();
   const { votar, ocupado, erro } = useVotar(o, true);
   const Titulo = noInicio ? 'h2' : 'p';

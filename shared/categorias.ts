@@ -4,6 +4,7 @@ export type CategoriaId = (typeof CATEGORIAS_IDS)[number];
 /**
  * interrupcao: serviço que cai e volta (água, energia). Vale para o bairro inteiro,
  *              então a posição guardada é sempre a do bairro, nunca a da casa.
+ *              A exceção é um lugar público só, como a praça: aí vale o ponto (ver noPonto).
  * local:       problema num ponto da rua (buraco, terreno, lixo). Guarda um ponto aproximado.
  */
 export type ModoCategoria = 'interrupcao' | 'local';
@@ -23,11 +24,12 @@ export interface DefinicaoCategoria {
   pergunta: string;
   /** Horas sem relato novo até a primeira pergunta. Sem resposta, a espera dobra a cada vez. */
   perguntarAposH: number;
-  aceitaFoto: boolean;
   /** Distância em que dois relatos são tratados como o mesmo problema. */
   raioDuplicataM: number;
   /** Sem novos relatos por esse tempo, a ocorrência é encerrada (não "resolvida"). */
   horasSemRelato: number;
+  /** Só em "interrupcao": o que muda quando falta em um lugar só (a praça, um poste), e não no bairro. */
+  noPonto?: Partial<DefinicaoCategoria> & { relatar: string; exemplo: string };
 }
 
 export const CATEGORIAS: Record<CategoriaId, DefinicaoCategoria> = {
@@ -43,9 +45,17 @@ export const CATEGORIAS: Record<CategoriaId, DefinicaoCategoria> = {
     rotuloResolvida: 'A água voltou',
     pergunta: 'A água já voltou?',
     perguntarAposH: 6,
-    aceitaFoto: false,
     raioDuplicataM: 0,
     horasSemRelato: 24,
+    noPonto: {
+      relatar: 'Um lugar está sem água',
+      exemplo: 'Praça, escola ou outro lugar público',
+      problema: 'Ponto sem água',
+      acaoRelatar: 'Continua sem água',
+      perguntarAposH: 24,
+      raioDuplicataM: 40,
+      horasSemRelato: 24 * 15,
+    },
   },
   energia: {
     id: 'energia',
@@ -59,9 +69,17 @@ export const CATEGORIAS: Record<CategoriaId, DefinicaoCategoria> = {
     rotuloResolvida: 'A energia voltou',
     pergunta: 'A energia já voltou?',
     perguntarAposH: 3,
-    aceitaFoto: false,
     raioDuplicataM: 0,
     horasSemRelato: 24,
+    noPonto: {
+      relatar: 'Um lugar está sem energia',
+      exemplo: 'Praça, poste apagado ou outro lugar público',
+      problema: 'Ponto sem energia',
+      acaoRelatar: 'Continua sem energia',
+      perguntarAposH: 24,
+      raioDuplicataM: 25,
+      horasSemRelato: 24 * 15,
+    },
   },
   buracos: {
     id: 'buracos',
@@ -75,7 +93,6 @@ export const CATEGORIAS: Record<CategoriaId, DefinicaoCategoria> = {
     rotuloResolvida: 'Consertado',
     pergunta: 'O buraco já foi consertado?',
     perguntarAposH: 24 * 15,
-    aceitaFoto: true,
     raioDuplicataM: 25,
     horasSemRelato: 24 * 120,
   },
@@ -91,7 +108,6 @@ export const CATEGORIAS: Record<CategoriaId, DefinicaoCategoria> = {
     rotuloResolvida: 'Terreno limpo',
     pergunta: 'O terreno já foi limpo?',
     perguntarAposH: 24 * 30,
-    aceitaFoto: true,
     raioDuplicataM: 40,
     horasSemRelato: 24 * 120,
   },
@@ -108,13 +124,21 @@ export const CATEGORIAS: Record<CategoriaId, DefinicaoCategoria> = {
     rotuloResolvida: 'Lixo recolhido',
     pergunta: 'O lixo já foi recolhido?',
     perguntarAposH: 24 * 3,
-    aceitaFoto: true,
     raioDuplicataM: 30,
     horasSemRelato: 24 * 30,
   },
 };
 
 export const LISTA_CATEGORIAS = CATEGORIAS_IDS.map((id) => CATEGORIAS[id]);
+
+/** Água e energia em um ponto só seguem as regras de um buraco: posição exata, fotos e prazos mais longos. */
+const PONTUAIS = Object.fromEntries(
+  LISTA_CATEGORIAS.map((c) => [c.id, c.noPonto ? { ...c, ...c.noPonto, modo: 'local' } : c]),
+) as Record<CategoriaId, DefinicaoCategoria>;
+
+/** As regras e os textos de um relato. Use esta, e não CATEGORIAS, sempre que houver um relato na mão. */
+export const definicao = (o: { categoria: CategoriaId; noPonto: boolean }): DefinicaoCategoria =>
+  (o.noPonto ? PONTUAIS : CATEGORIAS)[o.categoria];
 
 export const GRAVIDADES = ['leve', 'moderada', 'grave'] as const;
 export type Gravidade = (typeof GRAVIDADES)[number];

@@ -1,4 +1,4 @@
-import { CATEGORIAS } from './categorias';
+import { CATEGORIAS, definicao } from './categorias';
 import type { Ocorrencia, StatusOcorrencia } from './tipos';
 
 export const MAX_DESCRICAO = 400;
@@ -83,9 +83,7 @@ export function linkTelefone(telefone: string): string | null {
   return /^[1-9][1-9]\d{8,9}$/.test(n) ? `tel:+55${n}` : null;
 }
 
-export function tituloOcorrencia(o: Pick<Ocorrencia, 'categoria'>): string {
-  return CATEGORIAS[o.categoria].problema;
-}
+export const tituloOcorrencia = (o: Pick<Ocorrencia, 'categoria' | 'noPonto'>): string => definicao(o).problema;
 
 export const horaBrasilia = (ms: number): string =>
   new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(ms);
@@ -104,6 +102,9 @@ export function rotuloStatus(o: Pick<Ocorrencia, 'categoria' | 'status'>): strin
   };
   return nomes[o.status];
 }
+
+/** Endereço da cópia leve de uma foto. */
+export const caminhoPequena = (caminho: string) => caminho.replace(/\.(webp|jpg)$/, '-p.$1');
 
 export const gerarSlug = (nome: string): string =>
   nome

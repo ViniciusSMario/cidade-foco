@@ -34,6 +34,7 @@ function morador() {
 const relatos: { e: Omit<RegistrarEntrada, 'cidadeId'>; mais: number; resolver?: boolean }[] = [
   { e: { categoria: 'agua', bairroId: 'vila-formosa', descricao: 'Acabou por volta das 14h, a rua toda está sem.' }, mais: 13 },
   { e: { categoria: 'agua', bairroId: 'vila-pereira' }, mais: 5 },
+  { e: { categoria: 'agua', bairroId: 'centro', noPonto: true, local: { lat: -21.5962, lng: -46.8879 }, descricao: 'A praça está sem água, nem o bebedouro funciona.' }, mais: 1 },
   { e: { categoria: 'energia', bairroId: 'santo-antonio', descricao: 'Caiu depois de um estouro no poste.' }, mais: 8 },
   { e: { categoria: 'energia', bairroId: 'vila-formosa' }, mais: 2 },
   { e: { categoria: 'buracos', bairroId: 'centro', gravidade: 'grave', local: { lat: -21.5989, lng: -46.8902 }, descricao: 'Buraco fundo logo depois da lombada, já furou pneu.' }, mais: 6 },

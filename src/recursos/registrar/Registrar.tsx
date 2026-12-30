@@ -7,6 +7,7 @@ import {
   ROTULO_GRAVIDADE,
   ROTULO_SITUACAO,
   SITUACOES_TERRENO,
+  definicao,
   ehCategoria,
   type CategoriaId,
   type Gravidade,
@@ -45,7 +46,8 @@ export function Registrar() {
   const [categoria, setCategoria] = useState<CategoriaId | null>(
     ehCategoria(inicial) && cidade.categorias.includes(inicial) ? inicial : null,
   );
-  const [tipo, setTipo] = useState<'falta' | 'voltou'>('falta');
+  // Água e energia: falta no bairro, falta em um lugar só (a praça, um poste) ou já voltou
+  const [tipo, setTipo] = useState<'falta' | 'ponto' | 'voltou'>(params.get('tipo') === 'ponto' ? 'ponto' : 'falta');
   const [bairroId, setBairroId] = useState(params.get('bairro') ?? '');
   const [bairroNaMao, setBairroNaMao] = useState(false);
   const [gravidade, setGravidade] = useState<Gravidade | null>(null);
@@ -58,11 +60,12 @@ export function Registrar() {
   const [erro, setErro] = useState('');
   const refErro = useRef<HTMLDivElement>(null);
 
-  const cat = categoria ? CATEGORIAS[categoria] : null;
+  const cat = categoria && definicao({ categoria, noPonto: tipo === 'ponto' });
   const ehLocal = cat?.modo === 'local';
+  const soNoPonto = ehLocal && Boolean(cat.noPonto);
   const jaAberta =
     cat?.modo === 'interrupcao' && bairroId
-      ? abertas.find((o) => o.categoria === categoria && o.bairroId === bairroId)
+      ? abertas.find((o) => o.categoria === categoria && o.bairroId === bairroId && !o.noPonto)
       : undefined;
 
   useEffect(() => {
@@ -138,6 +141,21 @@ export function Registrar() {
     }
   };
 
+  const escolherCategoria = (c: CategoriaId | null) => {
+    setCategoria(c);
+    setTipo('falta');
+    setErro('');
+  };
+  const escolherTipo = (t: typeof tipo) => {
+    setTipo(t);
+    setErro('');
+    if (t !== 'ponto') return;
+    // O bairro volta a acompanhar o ponto; se já havia um escolhido, o mapa começa por ele
+    setBairroNaMao(false);
+    const b = bairros.find((x) => x.id === bairroId);
+    if (b) focar(b.centro, 17);
+  };
+
   const abrir = (id: string) => navegar(`/${cidade.id}/ocorrencia/${id}`, { replace: true });
 
   /** O relato já está no mapa: a pessoa segue para ele enquanto as fotos vão. Se uma falhar, ele continua valendo. */
@@ -181,12 +199,13 @@ export function Registrar() {
         gravidade: gravidade ?? undefined,
         situacoes,
         local: ehLocal && ponto ? ponto : undefined,
+        noPonto: soNoPonto,
         ehOutroProblema,
       });
       if (r.resultado === 'parecida') return setParecida({ id: r.ocorrenciaId, m: r.distanciaM });
       if (r.resultado === 'somada')
         avisar(r.jaTinhaRelatado ? 'Você já tinha relatado este problema.' : `Somado: ${frasePessoas(r.relatos)}.`);
-      else if (cat.aceitaFoto && fotos.length) void enviarFotos(r.ocorrenciaId, fotos);
+      else if (fotos.length) void enviarFotos(r.ocorrenciaId, fotos);
       else avisar('Relato publicado no mapa.');
       abrir(r.ocorrenciaId);
     } catch (x) {
@@ -221,15 +240,15 @@ export function Registrar() {
       {ehLocal && categoria && (
         <div className="-mt-2 flex items-center gap-2.5 lado:hidden">
           <Losango categoria={categoria} tamanho={38} />
-          <span className="flex-1 pt-0.5 text-xl leading-tight font-extrabold">{CATEGORIAS[categoria].nome}</span>
-          <Botao tom="discreto" className="-mr-4" onClick={() => { setCategoria(null); setErro(''); }}>Trocar</Botao>
+          <span className="flex-1 pt-0.5 text-xl leading-tight font-extrabold">{soNoPonto ? cat.problema : cat.nome}</span>
+          <Botao tom="discreto" className="-mr-4" onClick={() => escolherCategoria(null)}>Trocar</Botao>
         </div>
       )}
       <fieldset className={`mt-5 ${ehLocal ? 'hidden lado:block' : ''}`}>
         <legend className="mb-2 font-bold">O que está acontecendo?</legend>
         <div className="grid grid-cols-2 gap-2">
           {cidade.categorias.map((c, i, l) => (
-            <Opcao key={c} larga={l.length % 2 === 1 && i === l.length - 1} nome="categoria" marcada={categoria === c} aoMarcar={() => { setCategoria(c); setErro(''); }}>
+            <Opcao key={c} larga={l.length % 2 === 1 && i === l.length - 1} nome="categoria" marcada={categoria === c} aoMarcar={() => escolherCategoria(c)}>
               <span className="flex items-center gap-2">
                 <Losango categoria={c} tamanho={38} />
                 <span className="pt-0.5 leading-tight font-bold">{CATEGORIAS[c].nome}</span>
@@ -241,14 +260,19 @@ export function Registrar() {
 
       {cat && (
         <div key={cat.id} className={`surgir space-y-6 lado:mt-6 ${ehLocal ? 'mt-3' : 'mt-6'}`}>
-          {!ehLocal && (
-            <fieldset>
+          {cat.noPonto && (
+            <fieldset className={ehLocal ? 'hidden lado:block' : ''}>
               <legend className="sr-only">Situação</legend>
-              <div className="grid grid-cols-2 gap-2">
-                <Opcao nome="tipo" marcada={tipo === 'falta'} aoMarcar={() => setTipo('falta')}>
-                  <span className="font-bold">{cat.acaoRelatar}</span>
+              <div className="grid gap-2">
+                <Opcao nome="tipo" marcada={tipo === 'falta'} aoMarcar={() => escolherTipo('falta')}>
+                  <span className="font-bold">{CATEGORIAS[cat.id].acaoRelatar}</span>
+                  <span className="block text-sm text-tinta-2">Em casa ou no bairro. No mapa aparece só o bairro</span>
                 </Opcao>
-                <Opcao nome="tipo" marcada={tipo === 'voltou'} aoMarcar={() => setTipo('voltou')}>
+                <Opcao nome="tipo" marcada={tipo === 'ponto'} aoMarcar={() => escolherTipo('ponto')}>
+                  <span className="font-bold">{cat.noPonto.relatar}</span>
+                  <span className="block text-sm text-tinta-2">{cat.noPonto.exemplo}. Você marca o ponto no mapa</span>
+                </Opcao>
+                <Opcao nome="tipo" marcada={tipo === 'voltou'} aoMarcar={() => escolherTipo('voltou')}>
                   <span className="font-bold">{cat.acaoResolvido}</span>
                 </Opcao>
               </div>
@@ -261,6 +285,11 @@ export function Registrar() {
               <p className="text-tinta-2">
                 Mova o mapa até a ponta do marcador ficar sobre o local. O ponto publicado tem margem de cerca de 10 metros.
               </p>
+              {soNoPonto && (
+                <p className="mt-1 text-tinta-2">
+                  <strong className="text-tinta">Não marque a sua casa.</strong> Se falta aí, volte e escolha “{CATEGORIAS[cat.id].acaoRelatar}”.
+                </p>
+              )}
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Botao onClick={usarPosicao} ocupado={buscando}>
                   <LocateFixed className="size-5" aria-hidden="true" /> Estou no local
@@ -333,7 +362,7 @@ export function Registrar() {
             </fieldset>
           )}
 
-          {cat.aceitaFoto && (
+          {(ehLocal || (tipo === 'falta' && !jaAberta)) && (
             <section>
               <h2 className="font-bold">Fotos <span className="font-medium text-tinta-2">(opcional, até {MAX_FOTOS})</span></h2>
               <ul className="mt-2 flex flex-wrap gap-2">
@@ -366,7 +395,7 @@ export function Registrar() {
                 )}
               </ul>
               <p className="mt-2 text-sm text-tinta-2">
-                Evite pessoas e placas de carro. {cidade.fotosExigemAprovacao && 'A foto aparece depois de uma análise.'}
+                Evite pessoas{ehLocal ? '' : ', a frente da sua casa'} e placas de carro. {cidade.fotosExigemAprovacao && 'A foto aparece depois de uma análise.'}
               </p>
             </section>
           )}
@@ -379,7 +408,7 @@ export function Registrar() {
                 value={descricao}
                 onChange={(e) => setDescricao(e.target.value)}
                 placeholder={
-                  ehLocal ? 'Ex.: em frente à praça, perto da faixa de pedestres' : 'Ex.: acabou por volta das 14h, a rua toda está sem'
+                  soNoPonto ? 'Ex.: a praça do bairro, ao lado do parquinho' : ehLocal ? 'Ex.: em frente à praça, perto da faixa de pedestres' : 'Ex.: acabou por volta das 14h, a rua toda está sem'
                 }
                 className={CAMPO}
               />
@@ -450,7 +479,7 @@ function Parecida(p: { oc?: ComId<Ocorrencia>; m: number; ocupado: boolean; aoSo
       </h2>
       {p.oc && (
         <p className="mt-1">
-          {CATEGORIAS[p.oc.categoria].problema} em {p.oc.bairroNome}. {frasePessoas(p.oc.relatos)}.
+          {definicao(p.oc).problema} em {p.oc.bairroNome}. {frasePessoas(p.oc.relatos)}.
           {p.oc.descricao && <span className="mt-1 block text-tinta-2">{p.oc.descricao}</span>}
         </p>
       )}
