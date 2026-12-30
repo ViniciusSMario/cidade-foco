@@ -40,7 +40,7 @@ src/app/       Rotas, casca com o mapa, cidade ativa, filtros
 src/servidor/  Como o site fala com o servidor: buscas que se renovam, envios, notificações
 src/recursos/  mapa, inicio, ocorrencias, registrar, comunicados, alertas, sobre, admin
 servidor/      base/ (banco, acesso, limites, fotos, avisos), acoes/ (o que o site envia), leituras/ (o que ele busca), relatorio/ (PDF e planilha),
-               tarefas/ (o que roda sozinho), paginas/ (site, card e prévia do link), cidades/ (dados iniciais)
+               tarefas/ (o que roda sozinho), paginas/ (site, card, balanço em imagem e prévia do link), cidades/ (dados iniciais)
 scripts/       Ambiente de desenvolvimento, montagem, ícones
 testes/        unidade/ e integracao/
 ```
@@ -55,7 +55,9 @@ As tabelas estão em `servidor/base/esquema.ts`, em versões: para mudar o banco
 - **Um lugar só sem água ou energia**, como uma praça, é outro tipo de relato da mesma categoria (`noPonto`): tem ponto exato, prazos próprios e não se soma à falta do bairro. Com um relato na mão, use `definicao(relato)`, e não `CATEGORIAS[...]`. O painel transforma um no outro em **Ocorrências**, marcando o ponto.
 - **Quem relatou nunca sai do servidor.** Nem o painel mostra o código, só se dá para suspender. Ele some 180 dias depois de a ocorrência fechar, e os votos, 180 dias depois de dados.
 - **Cada aparelho tem um código aleatório em um cookie** que a página não lê, criado no primeiro envio. O banco guarda só um resumo dele. O mesmo vale para a sessão do painel, que dura 30 dias.
-- **Fotos:** até 3 por relato, em qualquer categoria, só de quem o criou e logo depois de criar. O servidor refaz a imagem (ela perde o GPS), e ela só abre para o público depois de aprovada e enquanto o relato estiver no ar.
+- **Fotos:** de qualquer morador, ao criar o relato ou depois, até 3 por vez, 6 do problema e 4 de como ficou em cada relato (`MAX_FOTOS_RELATO`). Resolvido, o relato ainda aceita fotos de como ficou por 30 dias (`fotosAceitas`, em `shared/regras.ts`). O servidor refaz a imagem (ela perde o GPS), e ela só abre para o público depois de aprovada e enquanto o relato estiver no ar.
+- **De que aparelho veio uma foto** fica guardado só enquanto ela espera análise, para dar para suspender quem manda imagem indevida. Aprovada ou recusada, some. Fotos novas em relatos antigos avisam a administração, no máximo uma vez por hora. As enviadas pelo painel, em **Ocorrências**, entram já aprovadas, e ali se corrige o que cada uma mostra.
+- **"Meus relatos"** (`/:cidade/meus`) vem dos votos do próprio aparelho, que duram 180 dias. Não há cadastro: outro aparelho, ou o mesmo sem os dados do navegador, começa do zero.
 - **Cada foto vira dois arquivos WebP:** a inteira, de 1600 px, para a tela cheia, e a leve, de 900 px (`-p.webp`), para as listas. WebP e não AVIF porque iPhones com iOS 15 não abrem AVIF. As antigas, em JPEG, continuam valendo.
 - **Sessão não é pessoa.** Abrir várias é de graça, então votos e denúncias contam por rede: uma rede sozinha não fecha nem esconde o relato dos outros. O voto guarda um código embaralhado da rede, que nem a administração vê e que é apagado quando o relato fecha. A regra está em `contarVotos`, em `shared/regras.ts`.
 - **O endereço de rede é lido de trás para a frente** (`servidor/base/rede.ts`), porque o começo do cabeçalho é escrito por quem chama. Nunca use `req.ip`.
@@ -96,6 +98,7 @@ Em **Relatórios**, no painel: semana (segunda a domingo), quinzena (1 a 15 e 16
 - Entram as ocorrências registradas no período, resolvidas ou não, e as anteriores que ainda estavam abertas quando ele começou. A situação é a da hora em que o relatório é feito.
 - As ocultas pela moderação ficam de fora, e nada diz quem relatou.
 - O PDF leva até 240 fotos, só as aprovadas; o resto fica no link de cada ocorrência.
+- **Imagem para postar**, no mesmo lugar: os números do período, os tipos e os bairros com mais problemas, em formato de feed (1080 x 1350) ou de stories (1080 x 1920). Só somas. "Resolvidos" são os do período, mesmo os registrados antes; tipos e bairros contam também os que já estavam abertos. O desenho está em `servidor/paginas/balanco.ts`.
 - As contas estão em `shared/relatorio.ts` e os arquivos em `servidor/relatorio/`. O que o morador escreveu entra na planilha como texto, nunca como fórmula.
 
 ### Avisos e visitas, só para a administração

@@ -9,6 +9,7 @@ import { Comunicados } from '@/recursos/comunicados/Comunicados';
 import { Inicio } from '@/recursos/inicio/Inicio';
 import { ControleMapa } from '@/recursos/mapa/controle';
 import { Detalhe } from '@/recursos/ocorrencias/Detalhe';
+import { Meus } from '@/recursos/ocorrencias/Meus';
 import { Registrar } from '@/recursos/registrar/Registrar';
 import { Sobre } from '@/recursos/sobre/Sobre';
 import { Termos } from '@/recursos/sobre/Termos';
@@ -77,6 +78,7 @@ export function App() {
             <Route index element={<Inicio />} />
             <Route path="ocorrencia/:ocorrenciaId" element={<Detalhe />} />
             <Route path="registrar" element={<Registrar />} />
+            <Route path="meus" element={<Meus />} />
             <Route path="comunicados" element={<Comunicados />} />
             <Route path="alertas" element={<Alertas />} />
             <Route path="sobre" element={<Sobre />} />

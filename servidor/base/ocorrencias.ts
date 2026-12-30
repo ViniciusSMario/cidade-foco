@@ -19,7 +19,6 @@ export interface Interna extends ComId<OcorrenciaAdmin> {
   perguntarEm: number;
   autorUid: string | null;
   autorRede: string | null;
-  fotosEnviadas: number;
   mantida: boolean;
 }
 
@@ -28,7 +27,7 @@ interface Linha {
   gravidade: Gravidade | null; situacoes: string; lat: number; lng: number; no_ponto: number; status: StatusOcorrencia; visivel: number;
   relatos: number; votos_resolvido: number; denuncias: number; criada_em: number; atualizada_em: number;
   ultimo_relato_em: number; perguntar_em: number; perguntada_em: number | null; resolvida_em: number | null;
-  autor_uid: string | null; autor_rede: string | null; fotos_enviadas: number; mantida: number;
+  autor_uid: string | null; autor_rede: string | null; mantida: number;
 }
 
 const daLinha = (l: Linha): Interna => ({
@@ -57,7 +56,6 @@ const daLinha = (l: Linha): Interna => ({
   perguntarEm: l.perguntar_em,
   autorUid: l.autor_uid,
   autorRede: l.autor_rede,
-  fotosEnviadas: l.fotos_enviadas,
   mantida: Boolean(l.mantida),
 });
 
@@ -66,13 +64,14 @@ export async function buscarOcorrencias(onde: string, valores: unknown[], c: Con
   const ocs = (await c.linhas<Linha>(`SELECT * FROM ocorrencias WHERE ${onde}`, valores)).map(daLinha);
   if (!ocs.length) return ocs;
   const porId = new Map(ocs.map((o) => [o.id, o]));
-  const fotos = await c.linhas<Foto & { ocorrencia_id: string; aprovada: number }>(
-    'SELECT caminho, largura, altura, ocorrencia_id, aprovada FROM fotos WHERE ocorrencia_id IN (?) ORDER BY em, caminho',
+  // As do problema primeiro, e as do conserto no fim
+  const fotos = await c.linhas<Omit<Foto, 'depois'> & { depois: number; ocorrencia_id: string; aprovada: number }>(
+    'SELECT caminho, largura, altura, depois, ocorrencia_id, aprovada FROM fotos WHERE ocorrencia_id IN (?) ORDER BY depois, em, caminho',
     [ocs.map((o) => o.id)],
   );
-  for (const { ocorrencia_id, aprovada, ...foto } of fotos) {
+  for (const { ocorrencia_id, aprovada, depois, ...foto } of fotos) {
     const o = porId.get(ocorrencia_id)!;
-    if (aprovada) o.fotos.push(foto);
+    if (aprovada) o.fotos.push({ ...foto, depois: Boolean(depois) });
     else o.fotosPendentes++;
   }
   return ocs;

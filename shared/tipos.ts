@@ -72,6 +72,13 @@ export interface Foto {
   caminho: string;
   largura: number;
   altura: number;
+  /** Mostra como ficou depois do conserto, e não o problema. */
+  depois: boolean;
+}
+/** Só a administração vê. */
+export interface FotoPendente extends Foto {
+  /** Falso nas enviadas antes de este dado existir: aí não dá para suspender quem mandou. */
+  temAutor: boolean;
 }
 
 /** O que qualquer pessoa vê. Não contém nada que identifique quem relatou. */
@@ -108,7 +115,7 @@ export interface OcorrenciaAdmin extends Ocorrencia {
 export interface Autoria {
   /** Falso depois que a ligação com quem relatou é apagada: aí não dá mais para suspender o aparelho. */
   temAutor: boolean;
-  fotosPendentes: Foto[];
+  fotosPendentes: FotoPendente[];
   denuncias: { motivo: string; em: Instante }[];
 }
 
@@ -237,6 +244,12 @@ export interface MapaCidade {
   /** Chave pública com que o navegador liga os avisos deste site. */
   chaveAvisos: string;
 }
+/** O que este aparelho registrou ou confirmou na cidade. */
+export interface MeusRelatos {
+  relatos: { ocorrencia: ComId<Ocorrencia>; minha: Confirmacao }[];
+  /** Registrados por este aparelho e tirados do ar pela moderação. */
+  foraDoAr: number;
+}
 export interface DetalheOcorrencia {
   ocorrencia: ComId<Ocorrencia>;
   historico: ComId<EventoHistorico>[];
@@ -278,11 +291,12 @@ export type RegistrarResposta =
   | { resultado: 'somada'; ocorrenciaId: string; relatos: number; jaTinhaRelatado: boolean }
   | { resultado: 'parecida'; ocorrenciaId: string; distanciaM: number };
 
-/** Uma foto por chamada, depois que o relato existe. `jpeg` vai em base64. */
+/** Uma foto por chamada, de qualquer morador, depois que o relato existe. `jpeg` vai em base64. */
 export interface FotoEntrada {
   cidadeId: string;
   ocorrenciaId: string;
   jpeg: string;
+  depois?: boolean;
 }
 export interface FotoResposta {
   emAnalise: boolean;
@@ -296,7 +310,7 @@ export interface ConfirmarEntrada {
 /** Um relato com fotos a analisar. */
 export interface FotosDoRelato {
   ocorrencia: ComId<OcorrenciaAdmin>;
-  pendentes: Foto[];
+  pendentes: FotoPendente[];
 }
 /** Enviado pelo service worker quando a pessoa toca num botão da notificação. */
 export interface ResponderEntrada {
@@ -328,7 +342,9 @@ export interface ModerarEntrada {
   acao:
     | { tipo: 'status'; status: StatusOcorrencia; nota?: string }
     | { tipo: 'visibilidade'; visivel: boolean }
-    | { tipo: 'foto'; caminho: string; aprovar: boolean }
+    /** `suspender` só vale ao recusar: o aparelho que mandou a foto para de enviar. */
+    | { tipo: 'foto'; caminho: string; aprovar: boolean; suspender?: boolean }
+    | { tipo: 'marcarFoto'; caminho: string; depois: boolean }
     | { tipo: 'removerFoto'; caminho: string }
     /** Com `local`, água e energia do bairro passam a valer só para aquele ponto. */
     | { tipo: 'editar'; descricao: string; bairroId: string; local?: Ponto }

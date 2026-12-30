@@ -1,4 +1,4 @@
-import { Camera, LocateFixed, MapPin, X } from 'lucide-react';
+import { LocateFixed, MapPin } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
@@ -26,14 +26,10 @@ import { confirmarOcorrencia, enviarFoto, registrarOcorrencia } from '@/servidor
 import { mensagemErro } from '@/servidor/pedir';
 import { useControleMapa } from '../mapa/controle';
 import { pegarPosicao } from '../mapa/posicao';
+import { enviarFotos, fraseFotosEnviadas } from '../fotos/preparar';
+import { SeletorFotos, useFotos } from '../fotos/Seletor';
 import { BairroQueFalta } from './BairroQueFalta';
-import { emBase64, reduzir } from './fotos';
 
-interface FotoLocal {
-  id: string;
-  blob: Blob;
-  previa: string;
-}
 
 export function Registrar() {
   const { cidade, bairros, abertas } = useCidade();
@@ -53,11 +49,12 @@ export function Registrar() {
   const [gravidade, setGravidade] = useState<Gravidade | null>(null);
   const [situacoes, setSituacoes] = useState<SituacaoTerreno[]>([]);
   const [descricao, setDescricao] = useState('');
-  const [fotos, setFotos] = useState<FotoLocal[]>([]);
   const [parecida, setParecida] = useState<{ id: string; m: number } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [buscando, setBuscando] = useState(false);
   const [erro, setErro] = useState('');
+  const selecao = useFotos(setErro);
+  const { fotos } = selecao;
   const refErro = useRef<HTMLDivElement>(null);
 
   const cat = categoria && definicao({ categoria, noPonto: tipo === 'ponto' });
@@ -91,9 +88,6 @@ export function Registrar() {
   useEffect(() => {
     if (erro) refErro.current?.scrollIntoView({ block: 'center' });
   }, [erro]);
-  const refFotos = useRef(fotos);
-  refFotos.current = fotos;
-  useEffect(() => () => refFotos.current.forEach((f) => URL.revokeObjectURL(f.previa)), []);
 
   const textoLimpo = useMemo(() => limparDescricao(descricao, { ocultarNumeroDaCasa: true }), [descricao]);
   const temDadoPessoal = textoLimpo.includes('[removido]');
@@ -129,18 +123,6 @@ export function Registrar() {
     if (b && !(ehLocal && ponto)) focar(b.centro, ehLocal ? 17 : 15);
   };
 
-  const juntarFotos = async (arquivos: FileList | null) => {
-    setErro('');
-    try {
-      for (const a of [...(arquivos ?? [])].slice(0, MAX_FOTOS - fotos.length)) {
-        const blob = await reduzir(a);
-        setFotos((l) => [...l, { id: crypto.randomUUID(), blob, previa: URL.createObjectURL(blob) }].slice(0, MAX_FOTOS));
-      }
-    } catch (e) {
-      setErro((e as Error).message);
-    }
-  };
-
   const escolherCategoria = (c: CategoriaId | null) => {
     setCategoria(c);
     setTipo('falta');
@@ -159,19 +141,11 @@ export function Registrar() {
   const abrir = (id: string) => navegar(`/${cidade.id}/ocorrencia/${id}`, { replace: true });
 
   /** O relato já está no mapa: a pessoa segue para ele enquanto as fotos vão. Se uma falhar, ele continua valendo. */
-  const enviarFotos = async (ocorrenciaId: string, lista: FotoLocal[]) => {
-    avisar(lista.length > 1 ? 'Relato publicado. Enviando as fotos...' : 'Relato publicado. Enviando a foto...');
-    const envios = await Promise.allSettled(
-      lista.map(async (f) => {
-        const foto = { cidadeId: cidade.id, ocorrenciaId, jpeg: await emBase64(f.blob) };
-        // Na rua a internet oscila: tenta mais uma vez antes de desistir
-        return enviarFoto(foto).catch(() => new Promise((ok) => setTimeout(ok, 3000)).then(() => enviarFoto(foto)));
-      }),
-    );
-    const falhas = envios.filter((x) => x.status === 'rejected').length;
-    if (falhas) avisar(falhas === lista.length ? 'O relato ficou sem foto: o envio falhou.' : 'Nem todas as fotos chegaram.');
-    else if (lista.length > 1) avisar(cidade.fotosExigemAprovacao ? 'Fotos recebidas. Elas aparecem depois da análise.' : 'Fotos publicadas.');
-    else avisar(cidade.fotosExigemAprovacao ? 'Foto recebida. Ela aparece depois da análise.' : 'Foto publicada.');
+  const mandarFotos = async (ocorrenciaId: string, feito: string) => {
+    avisar(`${feito} ${fotos.length > 1 ? 'Enviando as fotos...' : 'Enviando a foto...'}`);
+    const { falhas } = await enviarFotos(fotos.map((f) => f.blob), (jpeg) => enviarFoto({ cidadeId: cidade.id, ocorrenciaId, jpeg }));
+    if (falhas) avisar(falhas === fotos.length ? 'O relato ficou sem a sua foto: o envio falhou.' : 'Nem todas as fotos chegaram.');
+    else avisar(fraseFotosEnviadas(fotos.length, cidade.fotosExigemAprovacao));
   };
 
   const enviar = async (e: FormEvent | null, ehOutroProblema = false) => {
@@ -203,10 +177,10 @@ export function Registrar() {
         ehOutroProblema,
       });
       if (r.resultado === 'parecida') return setParecida({ id: r.ocorrenciaId, m: r.distanciaM });
-      if (r.resultado === 'somada')
-        avisar(r.jaTinhaRelatado ? 'Você já tinha relatado este problema.' : `Somado: ${frasePessoas(r.relatos)}.`);
-      else if (fotos.length) void enviarFotos(r.ocorrenciaId, fotos);
-      else avisar('Relato publicado no mapa.');
+      const feito =
+        r.resultado === 'criada' ? 'Relato publicado no mapa.' : r.jaTinhaRelatado ? 'Você já tinha relatado este problema.' : `Somado: ${frasePessoas(r.relatos)}.`;
+      if (fotos.length) void mandarFotos(r.ocorrenciaId, feito);
+      else avisar(feito);
       abrir(r.ocorrenciaId);
     } catch (x) {
       setErro(mensagemErro(x));
@@ -220,7 +194,9 @@ export function Registrar() {
     setErro('');
     try {
       await confirmarOcorrencia({ cidadeId: cidade.id, ocorrenciaId: id, voto: 'continua' });
-      avisar('Seu relato foi somado ao que já existia.');
+      const feito = 'Seu relato foi somado ao que já existia.';
+      if (fotos.length) void mandarFotos(id, feito);
+      else avisar(feito);
       abrir(id);
     } catch (x) {
       setErro(mensagemErro(x));
@@ -365,35 +341,7 @@ export function Registrar() {
           {(ehLocal || (tipo === 'falta' && !jaAberta)) && (
             <section>
               <h2 className="font-bold">Fotos <span className="font-medium text-tinta-2">(opcional, até {MAX_FOTOS})</span></h2>
-              <ul className="mt-2 flex flex-wrap gap-2">
-                {fotos.map((f, i) => (
-                  <li key={f.id} className="relative">
-                    <img src={f.previa} alt={`Foto ${i + 1} escolhida`} className="size-24 rounded-lg object-cover" />
-                    <button
-                      type="button"
-                      aria-label={`Tirar a foto ${i + 1}`}
-                      onClick={() => { URL.revokeObjectURL(f.previa); setFotos((l) => l.filter((x) => x.id !== f.id)); }}
-                      className="absolute -top-2 -right-2 grid size-8 place-items-center rounded-full bg-tinta text-white ring-2 ring-white"
-                    >
-                      <X className="size-4" aria-hidden="true" />
-                    </button>
-                  </li>
-                ))}
-                {fotos.length < MAX_FOTOS && (
-                  <li>
-                    <label className="grid size-24 cursor-pointer place-items-center content-center gap-1 rounded-lg border-2 border-dashed border-tinta-3 text-sm font-bold hover:border-tinta hover:bg-fundo has-focus-visible:outline-3 has-focus-visible:outline-tinta">
-                      <Camera className="size-6" aria-hidden="true" /> Adicionar
-                      <input
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        className="sr-only"
-                        onChange={(e) => { void juntarFotos(e.target.files); e.target.value = ''; }}
-                      />
-                    </label>
-                  </li>
-                )}
-              </ul>
+              <div className="mt-2"><SeletorFotos {...selecao} /></div>
               <p className="mt-2 text-sm text-tinta-2">
                 Evite pessoas{ehLocal ? '' : ', a frente da sua casa'} e placas de carro. {cidade.fotosExigemAprovacao && 'A foto aparece depois de uma análise.'}
               </p>
@@ -426,6 +374,7 @@ export function Registrar() {
             <Parecida
               oc={abertas.find((o) => o.id === parecida.id)}
               m={parecida.m}
+              comFotos={fotos.length > 0}
               ocupado={ocupado}
               aoSomar={() => confirmarParecida(parecida.id)}
               aoInsistir={() => enviar(null, true)}
@@ -471,7 +420,7 @@ function SituacaoDoBairro({ oc, voltou }: { oc?: ComId<Ocorrencia>; voltou: bool
   return voltou ? <Recado>Não há relato aberto neste bairro.</Recado> : null;
 }
 
-function Parecida(p: { oc?: ComId<Ocorrencia>; m: number; ocupado: boolean; aoSomar: () => void; aoInsistir: () => void }) {
+function Parecida(p: { oc?: ComId<Ocorrencia>; m: number; comFotos: boolean; ocupado: boolean; aoSomar: () => void; aoInsistir: () => void }) {
   return (
     <section className="rounded-lg border-2 border-tinta bg-amarelo/25 p-4" role="alert">
       <h2 className="text-lg leading-tight font-extrabold">
@@ -483,6 +432,7 @@ function Parecida(p: { oc?: ComId<Ocorrencia>; m: number; ocupado: boolean; aoSo
           {p.oc.descricao && <span className="mt-1 block text-tinta-2">{p.oc.descricao}</span>}
         </p>
       )}
+      {p.comFotos && <p className="mt-1 text-sm">Se for o mesmo, a sua foto vai para ele.</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         <Botao tom="escuro" ocupado={p.ocupado} onClick={p.aoSomar}>É o mesmo, somar meu relato</Botao>
         <Botao disabled={p.ocupado} onClick={p.aoInsistir}>É outro problema</Botao>

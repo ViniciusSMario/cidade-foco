@@ -3,10 +3,10 @@ import { z } from 'zod';
 import { CATEGORIAS, GRAVIDADES, SITUACOES_TERRENO, definicao } from '@shared/categorias';
 import { aproximar, celula, celulasVizinhas, dentroDosLimites, distanciaM } from '@shared/geo';
 import {
-  DIAS_PEDIDO_BAIRRO, MAX_BYTES_FOTO, MAX_FOTOS, MINUTOS_JUNTAR_FOTO, denunciasParaOcultar, diaBrasilia, perguntaAposRelato, votosNecessarios,
+  DIAS_PEDIDO_BAIRRO, denunciasParaOcultar, diaBrasilia, perguntaAposRelato, votosNecessarios,
 } from '@shared/regras';
 import { MAX_NOME_BAIRRO, gerarSlug, limparDescricao, limparNomeBairro } from '@shared/texto';
-import { STATUS_ATIVOS, type ConfirmarResposta, type FotoResposta, type PedirBairroResposta, type RegistrarResposta } from '@shared/tipos';
+import { STATUS_ATIVOS, type ConfirmarResposta, type PedirBairroResposta, type RegistrarResposta } from '@shared/tipos';
 import { aoMudarOcorrencia } from '../avisar/ocorrencia';
 import {
   categoria, cidadeNoAr, deMorador, deQualquer, exigirNaoBloqueado, exigirRedeLivre, idOcorrencia, novoId, ponto, slug, type Morador,
@@ -14,7 +14,6 @@ import {
 import { avisarAdmins } from '../base/avisos';
 import { banco, transacao, type Conexao } from '../base/banco';
 import { Erro } from '../base/erro';
-import { apagarArquivo, guardarFoto } from '../base/fotos';
 import { emSegundoPlano, mudou } from '../base/fundo';
 import { codigoDaRede, consumirLimite } from '../base/limite';
 import {
@@ -192,45 +191,6 @@ export const denunciarOcorrencia = deMorador(esquemaDenuncia, async (e, { uid, r
     await tx.mudar('UPDATE ocorrencias SET denuncias = ?, visivel = ? WHERE id = ?', [oc.denuncias + 1, !esconde, oc.id]);
   });
   return { recebida: true };
-});
-
-/* ---------- Foto ---------- */
-
-const esquemaFoto = z.object({
-  cidadeId: slug,
-  ocorrenciaId: idOcorrencia,
-  // Em base64, cada 3 bytes viram 4 letras
-  jpeg: z.string().min(100, 'Foto inválida.').max(Math.ceil(MAX_BYTES_FOTO / 3) * 4, 'A foto está grande demais.'),
-});
-
-/** Junta uma foto a um relato recém-criado. Cada relato aceita poucas, e o número de relatos já é limitado. */
-export const enviarFoto = deMorador(esquemaFoto, async ({ cidadeId, ocorrenciaId, jpeg }, { uid }): Promise<FotoResposta> => {
-  const [cidade] = await Promise.all([cidadeNoAr(cidadeId), exigirNaoBloqueado(cidadeId, uid)]);
-  // Reserva a vaga antes de processar, para envios simultâneos não passarem do limite
-  await transacao(async (tx) => {
-    await tx.uma('SELECT id FROM ocorrencias WHERE id = ? FOR UPDATE', [ocorrenciaId]);
-    const oc = await buscarOcorrencia(cidadeId, ocorrenciaId, tx);
-    if (!oc?.visivel) throw indisponivel();
-    if (oc.autorUid !== uid) throw new Erro('sem-permissao', 'Só quem criou o relato pode juntar fotos.');
-    if (Date.now() - oc.criadaEm > MINUTOS_JUNTAR_FOTO * 60_000)
-      throw new Erro('fora-de-hora', 'O prazo para juntar fotos a este relato acabou.');
-    if (oc.fotosEnviadas >= MAX_FOTOS) throw new Erro('muitos-envios', `Cada relato aceita até ${MAX_FOTOS} fotos.`);
-    await tx.mudar('UPDATE ocorrencias SET fotos_enviadas = fotos_enviadas + 1 WHERE id = ?', [ocorrenciaId]);
-  });
-
-  const foto = await guardarFoto(Buffer.from(jpeg, 'base64'), ocorrenciaId);
-  if (!foto) throw new Erro('dados-invalidos', 'Não foi possível ler esta foto.');
-  const aprovada = !cidade.fotosExigemAprovacao;
-  try {
-    await banco.mudar('INSERT INTO fotos (caminho, ocorrencia_id, largura, altura, aprovada, em) VALUES (?)', [
-      [foto.caminho, ocorrenciaId, foto.largura, foto.altura, aprovada, Date.now()],
-    ]);
-  } catch (erro) {
-    await apagarArquivo(foto.caminho); // o relato foi excluído no meio do caminho
-    throw erro;
-  }
-  mudou(cidadeId);
-  return { emAnalise: !aprovada };
 });
 
 /* ---------- Avisos ---------- */

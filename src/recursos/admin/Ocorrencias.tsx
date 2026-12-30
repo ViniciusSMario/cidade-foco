@@ -18,8 +18,11 @@ import { diaHora, haQuanto, useAgora } from '@/app/tempo';
 import { Botao, CAMPO, Campo, Espera, Recado, SeloStatus, Vazio } from '@/componentes/basicos';
 import { Miniatura } from '@/componentes/Galeria';
 import { Losango } from '@/componentes/simbolos';
+import { enviarFotoDoPainel } from '@/servidor/acoes';
 import { useBusca, useLista } from '@/servidor/dados';
+import { JuntarFotos } from '../fotos/JuntarFotos';
 import { useCidadeAdmin } from './Admin';
+import { FotoPendente } from './FotoPendente';
 import { MapaPonto } from './MapaPonto';
 import { Janela, Titulo } from './pecas';
 import { AvisoNesteAparelho } from './RelatosNovos';
@@ -167,29 +170,46 @@ function Moderar({ id, aoSair }: { id: string; aoSair: () => void }) {
           <ul className="mt-2 grid gap-3 min-[26rem]:grid-cols-2">
             {autoria.fotosPendentes.map((f, i) => (
               <li key={f.caminho}>
-                <Miniatura fotos={autoria.fotosPendentes} indice={i} descricao="Foto enviada no relato" className="aspect-4/3" />
-                <div className="mt-1.5 flex gap-1.5">
-                  <Botao tom="escuro" className="flex-1 !px-2" disabled={mexendo} onClick={() => moderar(id, { tipo: 'foto', caminho: f.caminho, aprovar: true }, 'Foto publicada.')}>Aprovar</Botao>
-                  <Botao className="flex-1 !px-2" disabled={mexendo} onClick={() => moderar(id, { tipo: 'foto', caminho: f.caminho, aprovar: false }, 'Foto recusada e apagada.')}>Recusar</Botao>
-                </div>
+                <FotoPendente ocorrenciaId={id} fotos={autoria.fotosPendentes} indice={i} moderar={moderar} ocupado={ocupado} />
               </li>
             ))}
           </ul>
         </section>
       )}
-      {o.fotos.length > 0 && (
-        <section>
-          <h3 className="font-extrabold">{o.visivel ? 'Fotos publicadas' : 'Fotos (fora do ar com o relato)'}</h3>
-          <ul className="mt-2 grid grid-cols-3 gap-3">
+      <section>
+        <h3 className="font-extrabold">{o.visivel ? 'Fotos publicadas' : 'Fotos (fora do ar com o relato)'}</h3>
+        {o.fotos.length > 0 && (
+          <ul className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
             {o.fotos.map((f, i) => (
               <li key={f.caminho}>
-                <Miniatura fotos={o.fotos} indice={i} descricao="Foto do relato" className="aspect-square" />
-                <Botao tom="discreto" className="w-full !px-1 text-sm" disabled={mexendo} onClick={() => moderar(id, { tipo: 'removerFoto', caminho: f.caminho }, 'Foto apagada.')}>Apagar</Botao>
+                <Miniatura fotos={o.fotos} indice={i} descricao={f.depois ? 'Foto de como ficou' : 'Foto do problema'} className="aspect-square" />
+                <select
+                  aria-label="O que a foto mostra"
+                  value={f.depois ? 'depois' : 'antes'}
+                  disabled={mexendo}
+                  onChange={(e) => moderar(id, { tipo: 'marcarFoto', caminho: f.caminho, depois: e.target.value === 'depois' }, 'Foto atualizada.')}
+                  className={`${CAMPO} mt-1.5`}
+                >
+                  <option value="antes">O problema</option>
+                  <option value="depois">Como ficou</option>
+                </select>
+                <Botao tom="discreto" className="w-full px-1! text-sm" disabled={mexendo} onClick={() => moderar(id, { tipo: 'removerFoto', caminho: f.caminho }, 'Foto apagada.')}>Apagar</Botao>
               </li>
             ))}
           </ul>
-        </section>
-      )}
+        )}
+        <div className="mt-2 flex flex-wrap gap-2">
+          {([[false, 'Foto do problema'], [true, 'Foto de como ficou']] as const).map(([depois, rotulo]) => (
+            <JuntarFotos
+              key={rotulo}
+              rotulo={rotulo}
+              aviso="Entra no site na hora, sem passar pela análise."
+              emAnalise={false}
+              enviar={(jpeg) => enviarFotoDoPainel({ cidadeId: cidade.id, ocorrenciaId: id, jpeg, depois })}
+            />
+          ))}
+        </div>
+      </section>
 
       <form
         className="space-y-3"

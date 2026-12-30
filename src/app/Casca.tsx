@@ -1,4 +1,4 @@
-import { Bell, Info, Map as IconeMapa, Megaphone, Plus } from 'lucide-react';
+import { Bell, ClipboardList, Info, Map as IconeMapa, Megaphone, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router';
 import { CATEGORIAS } from '@shared/categorias';
@@ -69,7 +69,7 @@ export function Casca() {
   return (
     <div className="casca">
       <header className="topo bg-tinta text-white">
-        <div className="flex items-center px-4 py-1.5 baixa:py-0">
+        <div className="flex items-center justify-between gap-3 px-4 py-1.5 baixa:py-0">
           <Link to={`/${cidade.id}`} className="flex min-h-11 min-w-0 items-center gap-2.5">
             <Marca negativo />
             <span className="min-w-0 leading-tight">
@@ -77,6 +77,15 @@ export function Casca() {
               <span className="mt-1 block truncate text-sm text-white/80">{cidade.nome}/{cidade.uf}</span>
             </span>
           </Link>
+          <NavLink
+            to={`/${cidade.id}/meus`}
+            className={({ isActive }) =>
+              `-mr-2 flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 pt-0.5 text-sm leading-tight font-bold hover:bg-white/10 focus-visible:outline-white ${isActive ? 'text-amarelo' : ''}`
+            }
+          >
+            <ClipboardList className="-mt-0.5 size-5 max-[22rem]:hidden" aria-hidden="true" />
+            <span>Meus <span className="block lado:inline">relatos</span></span>
+          </NavLink>
         </div>
         <nav className="hidden border-t border-white/15 px-2 lado:flex" aria-label="Principal">
           {links.map((l) => (

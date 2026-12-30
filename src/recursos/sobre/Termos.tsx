@@ -7,7 +7,7 @@ import { ListaPrivacidade } from './Privacidade';
 import { LINK, PAGINA_DE_TEXTO } from './estilo';
 
 /** Mudou o texto? Mude a data. */
-const ATUALIZADOS_EM = '29 de dezembro de 2026';
+const ATUALIZADOS_EM = '30 de dezembro de 2026';
 
 const Lista = ({ children }: { children: ReactNode }) => (
   <ul className="mt-1 list-disc space-y-1.5 pl-5 text-tinta-2 marker:text-tinta">{children}</ul>

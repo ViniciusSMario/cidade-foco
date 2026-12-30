@@ -114,24 +114,16 @@ describe('fotos', () => {
     expect(existe(caminho)).toBe(false);
     expect(await ler(C, id)).toMatchObject({ fotos: [], fotosPendentes: 0 });
   });
-  it('recusa o que não é JPEG, o que é grande demais e a foto de quem não criou o relato', async () => {
+  it('recusa o que não é JPEG e o que é grande demais', async () => {
     const buraco = (lat: number) => ({ categoria: 'buracos', bairroId: 'b2', gravidade: 'leve', local: { lat, lng: CENTRO.lng } }) as const;
     const { ocorrenciaId: id } = await ana.registrar(buraco(-21.63));
     await expect(ana.enviarFoto(id, Buffer.from('<script>alert(1)</script>'.repeat(9)))).rejects.toEqual(erro('dados-invalidos'));
     await expect(ana.enviarFoto(id, await fotoComGps(2400, 1800))).rejects.toEqual(erro('dados-invalidos'));
     await expect(ana.enviarFoto(id, Buffer.alloc(4 * 1024 * 1024 + 3, 0xff))).rejects.toEqual(erro('dados-invalidos'));
     await expect(ana.enviarFoto(id, Buffer.alloc(7 * 1024 * 1024, 0xff))).rejects.toMatchObject({ status: 413 });
-    await expect(admin.enviarFoto(id, await fotoComGps())).rejects.toEqual(erro('sem-permissao'));
     expect(await ler(C, id)).toMatchObject({ visivel: true, fotos: [], fotosPendentes: 0 });
-
-    const velho = await ana.registrar(buraco(-21.64));
-    await banco.mudar('UPDATE ocorrencias SET criada_em = ? WHERE id = ?', [Date.now() - 3_600_000, velho.ocorrenciaId]);
-    await expect(ana.enviarFoto(velho.ocorrenciaId, await fotoComGps())).rejects.toEqual(erro('fora-de-hora'));
   });
-  it('cada relato aceita três fotos, mesmo com envios simultâneos', async () => {
-    const { ocorrenciaId: id } = await (await pessoa(C)).registrar({ categoria: 'agua', bairroId: 'b8' });
-    await expect(ana.enviarFoto(id, await fotoComGps(300, 200))).rejects.toEqual(erro('sem-permissao'));
-
+  it('cada pessoa manda até três fotos por vez, mesmo com envios simultâneos', async () => {
     const beto = await pessoa(C);
     const { ocorrenciaId } = await beto.registrar({ categoria: 'lixo', bairroId: 'b2', local: { lat: -21.67, lng: CENTRO.lng } });
     const jpg = await fotoComGps(300, 200);

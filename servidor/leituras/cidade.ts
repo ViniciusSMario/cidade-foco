@@ -1,7 +1,7 @@
 import { CATEGORIAS_IDS, type CategoriaId } from '@shared/categorias';
 import {
   STATUS_ATIVOS,
-  type Bairro, type ComId, type Comunicado, type Confirmacao, type Contato, type EventoHistorico, type Inscricao, type MapaCidade, type ResumoBairro, type TipoOrgao,
+  type Bairro, type ComId, type Comunicado, type Confirmacao, type Contato, type EventoHistorico, type Inscricao, type MapaCidade, type MeusRelatos, type ResumoBairro, type TipoOrgao,
 } from '@shared/tipos';
 import { cidadeNoAr, lerCidade, type LinhaCidade } from '../base/acesso';
 import { chavePublicaDosAvisos } from '../base/avisos';
@@ -102,6 +102,22 @@ export async function lerMinhas(uid: string, ids: string[]): Promise<Record<stri
   return Object.fromEntries(
     l.map((c) => [c.ocorrencia_id, { autor: Boolean(c.autor), relatou: Boolean(c.relatou), resolvido: Boolean(c.resolvido), em: c.em }]),
   );
+}
+
+/** Tudo o que este aparelho registrou ou confirmou na cidade, do mais novo para o mais antigo. */
+export async function lerMeus(cidadeId: string, uid: string | null): Promise<MeusRelatos> {
+  await cidadeNoAr(cidadeId);
+  if (!uid) return { relatos: [], foraDoAr: 0 };
+  const ocs = await buscarOcorrencias(
+    'cidade_id = ? AND id IN (SELECT ocorrencia_id FROM confirmacoes WHERE uid = ?) ORDER BY criada_em DESC LIMIT 100',
+    [cidadeId, uid],
+  );
+  const minhas = await lerMinhas(uid, ocs.map((o) => o.id));
+  const visiveis = ocs.filter((o) => o.visivel && minhas[o.id]);
+  return {
+    relatos: visiveis.map((o) => ({ ocorrencia: publica(o), minha: minhas[o.id] })),
+    foraDoAr: ocs.filter((o) => !o.visivel && minhas[o.id]?.autor).length,
+  };
 }
 
 export async function lerInscricao(cidadeId: string, uid: string): Promise<Inscricao | null> {

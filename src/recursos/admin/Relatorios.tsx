@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, FileText, Share, Sheet } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileText, Image, Share, Sheet } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { CATEGORIAS } from '@shared/categorias';
@@ -18,6 +18,7 @@ import { useBusca } from '@/servidor/dados';
 import { mensagemErro } from '@/servidor/pedir';
 import { useCidadeAdmin } from './Admin';
 import { Dado, GRADE_DADOS } from './graficos';
+import { ImagemDoBalanco } from './ImagemDoBalanco';
 import { Titulo } from './pecas';
 
 const porcento = (n: number, t: number) => (t ? `${Math.round((n / t) * 100)}%` : '0%');
@@ -67,7 +68,7 @@ export function Relatorios() {
         <div className="mt-5"><Vazio titulo="Nada neste período">Nenhuma ocorrência foi registrada nem estava aberta nestes dias.</Vazio></div>
       ) : (
         <>
-          <Arquivos key={`${periodo.tipo}${periodo.de}`} consulta={consulta} nome={(final) => nomeDoArquivo(cidade.id, periodo, final)} />
+          <Arquivos key={`${periodo.tipo}${periodo.de}`} r={r} consulta={consulta} nome={(final) => nomeDoArquivo(cidade.id, periodo, final)} />
           <Balanco r={r} />
         </>
       )}
@@ -76,10 +77,11 @@ export function Relatorios() {
 }
 
 type Final = 'pdf' | 'xlsx';
-function Arquivos({ consulta, nome }: { consulta: string; nome: (f: Final) => string }) {
+function Arquivos({ r, consulta, nome }: { r: Relatorio; consulta: string; nome: (f: Final) => string }) {
   const { cidade } = useCidadeAdmin();
   const avisar = useAvisar();
   const [comFotos, setComFotos] = useState(true);
+  const [vendoImagem, setVendoImagem] = useState(false);
   const [fazendo, setFazendo] = useState<Final | null>(null);
   const [pronto, setPronto] = useState<File | null>(null);
   const [erro, setErro] = useState('');
@@ -128,6 +130,10 @@ function Arquivos({ consulta, nome }: { consulta: string; nome: (f: Final) => st
         </div>
       )}
       {erro && <div className="mt-2"><Recado tom="erro">{erro}</Recado></div>}
+      <Botao className="mt-1 w-full sm:w-auto" aria-expanded={vendoImagem} onClick={() => setVendoImagem((v) => !v)}>
+        <Image className="size-5" aria-hidden="true" /> {vendoImagem ? 'Fechar a imagem' : 'Imagem para postar'}
+      </Botao>
+      {vendoImagem && <ImagemDoBalanco r={r} consulta={consulta} />}
     </section>
   );
 }

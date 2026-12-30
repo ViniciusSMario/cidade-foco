@@ -101,7 +101,7 @@ export async function pessoa(cidadeId: string, admin?: { papel: 'geral' | 'cidad
     votar: (ocorrenciaId: string, voto: string) => chamar<{ status: string; faltam: number; votosResolvido: number; relatos: number }>('confirmarOcorrencia', { ocorrenciaId, voto }),
     denunciar: (ocorrenciaId: string) => chamar('denunciarOcorrencia', { ocorrenciaId, motivo: 'não existe' }),
     moderar: (ocorrenciaId: string, acao: ModerarEntrada['acao']) => chamar('moderarOcorrencia', { ocorrenciaId, acao }),
-    enviarFoto: (ocorrenciaId: string, bytes: Buffer) => chamar<FotoResposta>('enviarFoto', { ocorrenciaId, jpeg: bytes.toString('base64') }),
+    enviarFoto: (ocorrenciaId: string, bytes: Buffer, depois?: boolean) => chamar<FotoResposta>('enviarFoto', { ocorrenciaId, jpeg: bytes.toString('base64'), depois }),
     mapa: () => n.ler<MapaCidade>(`/api/cidades/${cidadeId}/mapa`),
     detalheAdmin: (ocorrenciaId: string) => n.ler<DetalheAdmin>(`/api/painel/${cidadeId}/ocorrencia?id=${ocorrenciaId}`),
   };

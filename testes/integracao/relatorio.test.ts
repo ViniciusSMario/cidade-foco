@@ -84,6 +84,18 @@ describe('relatório', () => {
     expect(folha).toContain('primeiro-minuto');
     expect(folha).not.toContain('escondida');
   });
+  it('vira imagem para postar, nos dois formatos', async () => {
+    for (const [formato, height] of [['feed', 1350], ['story', 1920]] as const) {
+      const r = await admin.pedir(`/api/painel/${C}/balanco.png?tipo=semana&dia=${semana.de}&formato=${formato}`);
+      expect([r.status, r.headers.get('content-type'), r.headers.get('cache-control')]).toEqual([200, 'image/png', 'no-store']);
+      expect(await sharp(Buffer.from(await r.arrayBuffer())).metadata()).toMatchObject({ format: 'png', width: 1080, height });
+    }
+    const caminho = `/api/painel/${C}/balanco.png?tipo=semana&dia=${semana.de}`;
+    await expect(admin.ler(caminho)).rejects.toEqual(erro('dados-invalidos'));
+    await expect(admin.ler(`${caminho}&formato=constructor`)).rejects.toEqual(erro('dados-invalidos'));
+    await expect(morador.ler(`${caminho}&formato=feed`)).rejects.toEqual(erro('sem-sessao'));
+    await expect(deFora.ler(`${caminho}&formato=feed`)).rejects.toEqual(erro('sem-permissao'));
+  });
   it('só para quem administra a cidade, e só com período válido', async () => {
     for (const f of ['relatorio', 'relatorio.pdf', 'relatorio.xlsx']) {
       const caminho = `/api/painel/${C}/${f}?tipo=semana&dia=${semana.de}`;

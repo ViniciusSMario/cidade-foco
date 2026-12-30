@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Confirmacao, DetalheOcorrencia, EuNoPainel } from '@shared/tipos';
-import { nomeDoArquivo } from '@shared/relatorio';
+import { ehFormato, nomeDaImagem, nomeDoArquivo, resumirBalanco } from '@shared/relatorio';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { DURACAO_SESSAO_S, adminDaSessao, definirSenha, entrar, fecharSessao, primeiroAcesso } from './acoes/conta';
+import { enviarFoto, enviarFotoDoPainel } from './acoes/fotos';
 import { moderarOcorrencia } from './acoes/moderar';
 import {
-  cancelarInscricao, confirmarOcorrencia, contarVisita, denunciarOcorrencia, enviarFoto, pedirBairro, registrarOcorrencia, responderPergunta, salvarInscricao,
+  cancelarInscricao, confirmarOcorrencia, contarVisita, denunciarOcorrencia, pedirBairro, registrarOcorrencia, responderPergunta, salvarInscricao,
 } from './acoes/moradores';
 import {
   ajustarCidade, apagarComunicado, apagarContato, apagarPedidoBairro, definirAdministrador, definirAparelhoAdmin, removerAdministrador,
@@ -20,8 +21,10 @@ import { CAMINHO_FOTO, arquivoParaMostrar } from './base/fotos';
 import { versaoDa } from './base/fundo';
 import { buscarOcorrencia, indisponivel, publica } from './base/ocorrencias';
 import { redeDoCabecalho } from './base/rede';
-import { cidadesNoAr, lerHistorico, lerInscricao, lerMapa, lerMinhas, lerResolvidas } from './leituras/cidade';
+import { cidadesNoAr, lerHistorico, lerInscricao, lerMapa, lerMeus, lerMinhas, lerResolvidas } from './leituras/cidade';
 import { cidadesDoAdmin, lerAparelhosDoAdmin, lerDaCidade, lerEquipe } from './leituras/painel';
+import { svgBalanco } from './paginas/balanco';
+import { pngDoSvg } from './paginas/desenho';
 import { cartao, comEnderecoCompleto, comPrevia } from './paginas/ocorrencia';
 import { cacheDoArquivo, carregarSite, enviarPronto, resumoCurto, type Pronto } from './paginas/site';
 import { lerRelatorio } from './relatorio/ler';
@@ -31,9 +34,10 @@ import { rodarTarefas } from './tarefas/relogio';
 
 const ACOES: Record<string, Acao> = {
   registrarOcorrencia, confirmarOcorrencia, denunciarOcorrencia, enviarFoto, responderPergunta, salvarInscricao, cancelarInscricao, pedirBairro, contarVisita,
-  moderarOcorrencia, ajustarCidade, salvarCidade, salvarBairro, apagarPedidoBairro, salvarContato, apagarContato, salvarComunicado, apagarComunicado,
+  moderarOcorrencia, enviarFotoDoPainel, ajustarCidade, salvarCidade, salvarBairro, apagarPedidoBairro, salvarContato, apagarContato, salvarComunicado, apagarComunicado,
   definirAdministrador, removerAdministrador, definirAparelhoAdmin,
 };
+const COM_FOTO = new Set(['enviarFoto', 'enviarFotoDoPainel']);
 const ENTRADAS = { entrar, definirSenha, primeiroAcesso };
 
 /* ---------- Quem está pedindo ---------- */
@@ -164,7 +168,7 @@ export function criarApp(p: { pastaSite: string; pronto: () => boolean }) {
   /* Enviar */
   const normal = express.json({ limit: '64kb' });
   const comFoto = express.json({ limit: '6mb' });
-  app.post('/api/:acao', mesmaOrigem, (req, res, seguir) => (req.params.acao === 'enviarFoto' ? comFoto : normal)(req, res, seguir), async (req, res) => {
+  app.post('/api/:acao', mesmaOrigem, (req, res, seguir) => (COM_FOTO.has(String(req.params.acao)) ? comFoto : normal)(req, res, seguir), async (req, res) => {
     const nome = String(req.params.acao);
     const dados = req.body as unknown;
     if (Object.hasOwn(ENTRADAS, nome)) {
@@ -199,6 +203,7 @@ export function criarApp(p: { pastaSite: string; pronto: () => boolean }) {
     const [historico, minhas] = await Promise.all([lerHistorico(o.id), uid ? lerMinhas(uid, [o.id]) : {}]);
     res.json({ ocorrencia: publica(o), historico, minha: (minhas as Record<string, Confirmacao>)[o.id] ?? null } satisfies DetalheOcorrencia);
   });
+  app.get('/api/cidades/:cidade/meus', async (req, res) => void res.json(await lerMeus(req.params.cidade, uidDe(req))));
   app.get('/api/cidades/:cidade/inscricao', async (req, res) => {
     const uid = uidDe(req);
     res.json(uid && (await lerInscricao(req.params.cidade, uid)));
@@ -239,6 +244,19 @@ export function criarApp(p: { pastaSite: string; pronto: () => boolean }) {
       .type(final === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
       .set('Content-Disposition', `attachment; filename="${nomeDoArquivo(id, r.periodo, final)}"`)
       .end(arquivo);
+  });
+  /** O resumo do período em imagem, para postar. */
+  app.get('/api/painel/:cidade/balanco.png', async (req, res) => {
+    const id = req.params.cidade;
+    exigirCidade(await exigirAdmin(req), id);
+    const cidade = await buscarCidade(id);
+    if (!cidade) throw new Erro('nao-encontrado', 'Página não encontrada.');
+    const consulta = new URL(req.originalUrl, 'http://x').searchParams;
+    const formato = consulta.get('formato');
+    if (!ehFormato(formato)) throw new Erro('dados-invalidos', 'Escolha o formato da imagem.');
+    const r = await lerRelatorio(id, consulta);
+    const png = await umPorVez(async () => pngDoSvg(svgBalanco(resumirBalanco(r, cidade.categorias), r, cidade, formato)));
+    res.type('image/png').set('Content-Disposition', `inline; filename="${nomeDaImagem(id, r.periodo, formato)}"`).end(png);
   });
   app.get('/api/painel/:cidade/:nome', async (req, res) => {
     const consulta = new URL(req.originalUrl, 'http://x').searchParams;

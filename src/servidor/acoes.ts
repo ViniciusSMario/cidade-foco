@@ -28,6 +28,8 @@ export async function registrarOcorrencia(e: RegistrarEntrada): Promise<Registra
   return r;
 }
 export const enviarFoto = criar<FotoEntrada, FotoResposta>('enviarFoto');
+/** De quem administra: já entra aprovada. */
+export const enviarFotoDoPainel = criar<FotoEntrada, FotoResposta>('enviarFotoDoPainel');
 const confirmar = criar<ConfirmarEntrada, ConfirmarResposta>('confirmarOcorrencia');
 export async function confirmarOcorrencia(e: ConfirmarEntrada): Promise<ConfirmarResposta> {
   const r = await confirmar(e);

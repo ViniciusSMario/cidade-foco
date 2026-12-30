@@ -2,7 +2,7 @@ import { ArrowLeft, Copy, Flag, ImageDown, MessageCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ROTULO_GRAVIDADE, ROTULO_SITUACAO, definicao } from '@shared/categorias';
-import { devePerguntar, votosNecessarios } from '@shared/regras';
+import { MAX_FOTOS_RELATO, devePerguntar, fotosAceitas, votosNecessarios } from '@shared/regras';
 import { frasePessoas, plural, tituloOcorrencia } from '@shared/texto';
 import { STATUS_ATIVOS, type ComId, type Confirmacao, type DetalheOcorrencia, type EventoHistorico, type Ocorrencia } from '@shared/tipos';
 import { useCidade } from '@/app/CidadeProvedor';
@@ -12,9 +12,10 @@ import { Botao, BotaoLink, CAMPO, Espera, Recado, SeloStatus, Vazio } from '@/co
 import { Galeria } from '@/componentes/Galeria';
 import { Losango } from '@/componentes/simbolos';
 import { Telefones } from '@/componentes/Telefones';
-import { denunciarOcorrencia } from '@/servidor/acoes';
+import { denunciarOcorrencia, enviarFoto } from '@/servidor/acoes';
 import { useBusca } from '@/servidor/dados';
 import { mensagemErro } from '@/servidor/pedir';
+import { JuntarFotos } from '../fotos/JuntarFotos';
 import { useControleMapa } from '../mapa/controle';
 import { enviarCartao, linkOcorrencia, linkWhatsApp, textoCompartilhar, urlCartao } from './compartilhar';
 import { Pergunta, ReceberPergunta, useVotar } from './Pergunta';
@@ -106,6 +107,7 @@ function Conteudo({ o, minha, historico }: { o: ComId<Ocorrencia>; minha: Confir
           {plural(o.fotosPendentes, 'foto aguardando análise', 'fotos aguardando análise')} antes de aparecer aqui.
         </p>
       )}
+      <MandarFoto key={`${o.id}-fotos`} o={o} minha={minha} />
 
       {ativa ? <Votar o={o} minha={minha} /> : <Fechada o={o} />}
       {ativa && <QuemResolve o={o} />}
@@ -113,6 +115,25 @@ function Conteudo({ o, minha, historico }: { o: ComId<Ocorrencia>; minha: Confir
       <Historico eventos={historico} />
       {ativa && <Denunciar o={o} />}
     </>
+  );
+}
+
+/** De qualquer morador. Quem disse que acabou, e quem abre um relato já resolvido, mostra como ficou. */
+function MandarFoto({ o, minha }: { o: ComId<Ocorrencia>; minha: Confirmacao | null }) {
+  const { cidade } = useCidade();
+  const aceita = fotosAceitas(o, useAgora());
+  const depois = !aceita.antes || Boolean(minha?.resolvido);
+  const cabe = o.fotos.filter((f) => f.depois === depois).length < MAX_FOTOS_RELATO[depois ? 'depois' : 'antes'];
+  if (!cabe || !(depois ? aceita.depois : aceita.antes)) return null;
+  return (
+    <div className="mt-3">
+      <JuntarFotos
+        rotulo={depois ? 'Mostrar como ficou' : 'Adicionar foto'}
+        aviso={`Evite pessoas e placas de carro. ${cidade.fotosExigemAprovacao ? 'A foto aparece depois de uma análise.' : ''}`}
+        enviar={(jpeg) => enviarFoto({ cidadeId: o.cidadeId, ocorrenciaId: o.id, jpeg, depois })}
+        emAnalise={cidade.fotosExigemAprovacao}
+      />
+    </div>
   );
 }
 

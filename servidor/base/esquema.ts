@@ -25,7 +25,7 @@ const VERSOES: string[][] = [
       cidade_id ${ID} NOT NULL, id ${ID} NOT NULL, nome VARCHAR(80) NOT NULL, pedidos INT NOT NULL,
       ultimo_em BIGINT NOT NULL, apagar_em BIGINT NOT NULL, PRIMARY KEY (cidade_id, id), KEY (apagar_em)) ${FIM}`,
 
-    // autor_uid, autor_rede, mantida e fotos_enviadas nunca saem daqui para o site
+    // autor_uid, autor_rede e mantida nunca saem daqui para o site
     `CREATE TABLE ocorrencias (
       id ${ID} PRIMARY KEY, cidade_id ${ID} NOT NULL, bairro_id ${ID} NOT NULL, bairro_nome VARCHAR(80) NOT NULL,
       categoria ${cod(20)} NOT NULL, descricao TEXT NOT NULL, gravidade ${cod(20)} NULL, situacoes TEXT NOT NULL,
@@ -99,6 +99,11 @@ const VERSOES: string[][] = [
   ],
   // Água e energia que faltam em um lugar só. Nas outras categorias o ponto é sempre exato e a coluna não é lida
   ['ALTER TABLE ocorrencias ADD COLUMN no_ponto TINYINT(1) NOT NULL DEFAULT 0'],
+  // Fotos de qualquer morador, também depois do conserto. ocorrencias.fotos_enviadas deixou de ser usada
+  // uid: quem mandou, só enquanto a foto espera análise
+  [`ALTER TABLE fotos ADD COLUMN depois TINYINT(1) NOT NULL DEFAULT 0, ADD COLUMN uid ${ID} NULL`],
+  // Para "Meus relatos"
+  ['ALTER TABLE confirmacoes ADD KEY por_pessoa (uid)'],
 ];
 
 /** Cria ou atualiza as tabelas quando o servidor liga. A trava impede dois processos de fazerem isso juntos. */

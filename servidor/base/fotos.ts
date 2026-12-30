@@ -42,7 +42,7 @@ async function gravar(arquivo: string, dados: Buffer): Promise<void> {
  * WebP: medido em 29/12/2026, fica uns 20% menor que o JPEG anterior (1400 px, qualidade 78), com mais resolução e mais
  * perto do original. O AVIF seria menor ainda, mas não abre em iPhones com iOS 15.
  */
-export async function guardarFoto(bytes: Buffer, ocorrenciaId: string): Promise<Foto | null> {
+export async function guardarFoto(bytes: Buffer, ocorrenciaId: string): Promise<Omit<Foto, 'depois'> | null> {
   if (bytes.length > MAX_BYTES_FOTO || !ehJpeg(bytes)) return null;
   let imagem;
   let pequena;

@@ -54,6 +54,10 @@ export function Sobre() {
           Quem relatou não precisa voltar para conferir: depois de um tempo, o site pergunta se já acabou. Com respostas suficientes, de casas
           diferentes, o relato é fechado sozinho.
         </p>
+        <p>
+          O que você registrou ou confirmou fica em <Link to={`/${cidade.id}/meus`} className={LINK}>Meus relatos</Link>, no alto da tela. Em
+          qualquer relato dá para juntar fotos, inclusive de como ficou depois do conserto.
+        </p>
       </section>
       <section>
         <h2>Relato não é aviso oficial</h2>

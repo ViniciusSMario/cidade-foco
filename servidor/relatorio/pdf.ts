@@ -49,7 +49,8 @@ export async function pdfDoRelatorio(r: Relatorio, cidade: ComId<Cidade>, comFot
     // A quebra de página é decidida aqui, bloco a bloco: um relato nunca é partido ao meio
     margins: { top: 0, bottom: 0, left: ESQ, right: ESQ },
     bufferPages: true,
-    font: normal,
+    // Vazia de propósito: se a primeira fonte for a mesma de 'normal', o pdfkit abre o arquivo dela de novo a cada texto
+    font: '',
     lang: 'pt-BR',
     info: { Title: `${titulo}: ${cidade.nome}/${cidade.uf}, ${periodo}`, Author: NOME },
   });
@@ -184,17 +185,23 @@ export async function pdfDoRelatorio(r: Relatorio, cidade: ComId<Cidade>, comFot
     ].filter(Boolean).join('. ') + '.';
     const descricao = semEmoji(o.descricao);
     const exato = definicao(o).modo === 'local';
-    let fotos: Buffer[] = [];
+    let fotos: { imagem: Buffer; depois: boolean }[] = [];
     if (comFotos && o.fotos.length) {
       if (fotosPostas + o.fotos.length > MAX_FOTOS) fotosDeFora = true;
-      else fotos = (await Promise.all(o.fotos.map((f) => miniatura(f.caminho)))).filter((b) => b !== null);
+      else
+        fotos = (await Promise.all(o.fotos.map(async (f) => ({ imagem: await miniatura(f.caminho), depois: f.depois })))).filter(
+          (f): f is { imagem: Buffer; depois: boolean } => f.imagem !== null,
+        );
       fotosPostas += fotos.length;
     }
     const aNome = altura(nome, 'forte', 11, larguraNome);
     const aDetalhes = altura(detalhes, 'normal', 9, largura);
     const aDescricao = descricao ? altura(descricao, 'normal', 10, largura) + 3 : 0;
     const LADO = 110;
-    caber(10 + aNome + 2 + aDetalhes + aDescricao + 16 + (fotos.length ? LADO * 0.75 + 8 : 0) + 8);
+    const ALTURA_FOTO = LADO * 0.75;
+    const POR_FILEIRA = 4;
+    const aFotos = Math.ceil(fotos.length / POR_FILEIRA) * (ALTURA_FOTO + 8);
+    caber(10 + aNome + 2 + aDetalhes + aDescricao + 16 + aFotos + 8);
 
     y += 10;
     simbolo(o.categoria, ESQ - 1, y - 3, 24);
@@ -224,8 +231,16 @@ export async function pdfDoRelatorio(r: Relatorio, cidade: ComId<Cidade>, comFot
     y += 13;
     if (fotos.length) {
       y += 4;
-      fotos.forEach((f, i) => doc.image(f, X + i * (LADO + 8), y, { width: LADO }));
-      y += LADO * 0.75 + 4;
+      const comparar = fotos.some((f) => f.depois);
+      fotos.forEach((f, i) => {
+        const x = X + (i % POR_FILEIRA) * (LADO + 8);
+        const topo = y + Math.floor(i / POR_FILEIRA) * (ALTURA_FOTO + 8);
+        doc.image(f.imagem, x, topo, { width: LADO });
+        if (!comparar) return;
+        doc.rect(x, topo + ALTURA_FOTO - 13, 38, 13).fill(TINTA);
+        texto(f.depois ? 'Depois' : 'Antes', x, topo + ALTURA_FOTO - 10, { f: 'forte', t: 8, cor: '#FFFFFF', largura: 38, lado: 'center' });
+      });
+      y += aFotos - 4;
     }
     y += 8;
     doc.rect(ESQ, y - 0.5, LARGURA, 0.5).fill(LINHA);

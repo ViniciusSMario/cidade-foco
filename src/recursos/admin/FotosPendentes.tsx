@@ -1,9 +1,10 @@
+import { Link } from 'react-router';
 import { tituloOcorrencia } from '@shared/texto';
 import type { FotosDoRelato } from '@shared/tipos';
-import { Botao, Espera, Recado, Vazio } from '@/componentes/basicos';
-import { Miniatura } from '@/componentes/Galeria';
+import { Espera, Recado, Vazio } from '@/componentes/basicos';
 import { useLista } from '@/servidor/dados';
 import { useCidadeAdmin } from './Admin';
+import { FotoPendente } from './FotoPendente';
 import { Titulo } from './pecas';
 import { useModerar } from './useModerar';
 
@@ -25,23 +26,19 @@ export function FotosPendentes() {
           {dados.map((r) => <FotosDe key={r.ocorrencia.id} ocorrencia={r.ocorrencia} pendentes={r.pendentes} />)}
         </ul>
       ) : (
-        <Vazio titulo="Nenhuma foto esperando">Quando um morador enviar uma foto, ela aparece aqui.</Vazio>
+        <Vazio titulo="Nenhuma foto esperando">Quando um morador enviar uma foto, no registro ou depois, ela aparece aqui.</Vazio>
       )}
     </>
   );
 }
 
 function FotosDe({ ocorrencia: o, pendentes }: FotosDoRelato) {
-  const { moderar, ocupado } = useModerar(o.cidadeId);
+  const acoes = useModerar(o.cidadeId);
   return pendentes.map((f, i) => (
     <li key={f.caminho}>
-      <Miniatura fotos={pendentes} indice={i} descricao="Foto enviada no relato" className="aspect-4/3" />
-      <p className="mt-2 font-bold">{tituloOcorrencia(o)}, {o.bairroNome}</p>
+      <Link to={`/admin/${o.cidadeId}?ocorrencia=${o.id}`} className="font-bold underline underline-offset-4">{tituloOcorrencia(o)}, {o.bairroNome}</Link>
       {o.descricao && <p className="text-sm text-tinta-2">{o.descricao}</p>}
-      <div className="mt-2 flex gap-2">
-        <Botao tom="escuro" className="flex-1" disabled={ocupado !== ''} onClick={() => moderar(o.id, { tipo: 'foto', caminho: f.caminho, aprovar: true }, 'Foto publicada.')}>Aprovar</Botao>
-        <Botao className="flex-1" disabled={ocupado !== ''} onClick={() => moderar(o.id, { tipo: 'foto', caminho: f.caminho, aprovar: false }, 'Foto recusada e apagada.')}>Recusar</Botao>
-      </div>
+      <div className="mt-2"><FotoPendente ocorrenciaId={o.id} fotos={pendentes} indice={i} {...acoes} /></div>
     </li>
   ));
 }

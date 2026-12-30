@@ -5,14 +5,14 @@ import { rotuloStatus } from '@shared/texto';
 import type { Ocorrencia } from '@shared/tipos';
 
 type Tom = 'principal' | 'escuro' | 'contorno' | 'discreto' | 'perigo';
-const TONS: Record<Tom, string> = {
+export const TONS: Record<Tom, string> = {
   principal: 'bg-amarelo text-tinta hover:bg-amarelo-forte',
   escuro: 'bg-tinta text-white hover:bg-black',
   contorno: 'bg-white text-tinta ring-1 ring-inset ring-tinta hover:bg-fundo',
   discreto: 'text-tinta-2 hover:bg-fundo hover:text-tinta',
   perigo: 'bg-white text-perigo ring-1 ring-inset ring-perigo hover:bg-red-50',
 };
-const FORMA =
+export const FORMA =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 pt-0.5 text-center font-bold leading-tight transition-colors disabled:cursor-not-allowed disabled:opacity-55';
 
 export function Botao({

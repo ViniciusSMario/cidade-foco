@@ -16,7 +16,7 @@ const TINTA = CORES.marinho;
 const AMARELO = CORES.amarelo;
 
 /** Tamanho de letra que cabe na largura (Overpass Black ocupa perto de 0,56 do corpo por letra). */
-const caber = (texto: string, largura: number, max: number, min: number) =>
+export const caber = (texto: string, largura: number, max: number, min: number) =>
   Math.round(Math.max(min, Math.min(max, largura / (texto.length * 0.56))));
 
 /** Nome comprido vai em duas linhas, partido no espaço mais perto do meio, para a letra não encolher demais. */

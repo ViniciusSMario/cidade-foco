@@ -10,8 +10,11 @@ export const ListaPrivacidade = () => (
     <li>As fotos perdem os dados escondidos, como a localização, antes de serem guardadas.</li>
     <li>Telefones, e-mails, CPFs e números de casa são retirados do texto quando reconhecidos.</li>
     <li>
-      Um código aleatório liga o relato ao seu aparelho, para evitar repetição e abuso. Só a administração vê o de quem
-      relatou. Tudo isso é apagado até {DIAS_GUARDAR_AUTORIA} dias depois de o problema ser fechado.
+      Um código aleatório liga o relato ao seu aparelho, para evitar repetição e abuso, e para só você ver a lista dos seus. Só a
+      administração vê o de quem relatou. Tudo isso é apagado até {DIAS_GUARDAR_AUTORIA} dias depois de o problema ser fechado.
+    </li>
+    <li>
+      Se você junta uma foto, o mesmo código fica com ela só até a administração aprovar ou recusar o envio.
     </li>
     <li>
       Votos da mesma internet contam juntos, para uma pessoa não se passar por várias. Para isso guardamos um código embaralhado,

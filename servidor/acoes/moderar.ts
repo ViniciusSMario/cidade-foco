@@ -18,7 +18,8 @@ const esquema = z.object({
   acao: z.discriminatedUnion('tipo', [
     z.object({ tipo: z.literal('status'), status: z.enum(STATUS), nota: z.string().max(300).default('') }),
     z.object({ tipo: z.literal('visibilidade'), visivel: z.boolean() }),
-    z.object({ tipo: z.literal('foto'), caminho, aprovar: z.boolean() }),
+    z.object({ tipo: z.literal('foto'), caminho, aprovar: z.boolean(), suspender: z.boolean().default(false) }),
+    z.object({ tipo: z.literal('marcarFoto'), caminho, depois: z.boolean() }),
     z.object({ tipo: z.literal('removerFoto'), caminho }),
     z.object({ tipo: z.literal('editar'), descricao: z.string().max(MAX_DESCRICAO), bairroId: slug, local: ponto.optional() }),
     z.object({ tipo: z.literal('bloquearAutor'), redeTambem: z.boolean().default(false) }),
@@ -51,15 +52,26 @@ export const moderarOcorrencia = deAdminDaCidade(esquema, async ({ cidadeId, oco
       });
       break;
     case 'foto': {
-      const { r } = await alterar(cidadeId, id, (tx) =>
-        acao.aprovar
-          ? tx.mudar('UPDATE fotos SET aprovada = 1 WHERE caminho = ? AND ocorrencia_id = ? AND aprovada = 0', [acao.caminho, id])
-          : tx.mudar('DELETE FROM fotos WHERE caminho = ? AND ocorrencia_id = ? AND aprovada = 0', [acao.caminho, id]),
-      );
-      if (!r) throw new Erro('nao-encontrado', 'Esta foto já foi avaliada.');
+      await alterar(cidadeId, id, async (tx) => {
+        const f = await tx.uma<{ uid: string | null }>('SELECT uid FROM fotos WHERE caminho = ? AND ocorrencia_id = ? AND aprovada = 0', [acao.caminho, id]);
+        if (!f) throw new Erro('nao-encontrado', 'Esta foto já foi avaliada.');
+        // Avaliada a foto, não há mais motivo para guardar de que aparelho ela veio
+        if (acao.aprovar) return tx.mudar('UPDATE fotos SET aprovada = 1, uid = NULL WHERE caminho = ?', [acao.caminho]);
+        if (acao.suspender) {
+          if (!f.uid) throw new Erro('fora-de-hora', 'Não dá para saber de que aparelho veio esta foto. Recuse sem suspender.');
+          // Uma suspensão que já exista, talvez também da internet, continua como está
+          await tx.mudar('INSERT IGNORE INTO bloqueados (cidade_id, uid, ocorrencia_id, por, em, rede, rede_ate, apagar_em) VALUES (?)', [
+            [cidadeId, f.uid, id, admin.id, agora, null, null, prazoDosDados(agora)],
+          ]);
+        }
+        return tx.mudar('DELETE FROM fotos WHERE caminho = ?', [acao.caminho]);
+      });
       if (!acao.aprovar) await apagarArquivo(acao.caminho);
       break;
     }
+    case 'marcarFoto':
+      await alterar(cidadeId, id, (tx) => tx.mudar('UPDATE fotos SET depois = ? WHERE caminho = ? AND ocorrencia_id = ?', [acao.depois, acao.caminho, id]));
+      break;
     case 'removerFoto': {
       const { r } = await alterar(cidadeId, id, (tx) => tx.mudar('DELETE FROM fotos WHERE caminho = ? AND ocorrencia_id = ?', [acao.caminho, id]));
       if (!r) throw new Erro('nao-encontrado', 'Foto não encontrada.');

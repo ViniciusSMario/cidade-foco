@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { caminhoPequena } from '@shared/texto';
 import type { Foto } from '@shared/tipos';
+import { Botao } from './basicos';
 
 export const urlFoto = (caminho: string) => `/fotos/${caminho}`;
 export const urlFotoPequena = (caminho: string) => urlFoto(caminhoPequena(caminho));
@@ -49,8 +50,41 @@ function Setas({ atual, total, ir, className }: { atual: number; total: number; 
   );
 }
 
+interface Album {
+  /** As de antes primeiro, como o servidor manda. */
+  fotos: Foto[];
+  descricao: string;
+}
+const temAsDuas = (fotos: Foto[]) => fotos.some((f) => f.depois) && fotos.some((f) => !f.depois);
+
 /** As fotos de um relato. Tocar em uma abre em tela cheia. */
-export function Galeria({ fotos, descricao }: { fotos: Foto[]; descricao: string }) {
+export const Galeria = (p: Album) => (temAsDuas(p.fotos) ? <AntesDepois {...p} /> : <Carrossel {...p} />);
+
+/** A primeira do problema ao lado da última do conserto. As outras ficam na tela cheia. */
+function AntesDepois({ fotos, descricao }: Album) {
+  const [aberta, setAberta] = useState<number | null>(null);
+  return (
+    <section className="mt-4" aria-label="Fotos de antes e depois">
+      <div className="grid grid-cols-2 gap-2">
+        {[0, fotos.length - 1].map((i) => {
+          const nome = fotos[i].depois ? 'Depois' : 'Antes';
+          return (
+            <button key={nome} type="button" onClick={() => setAberta(i)} className="block cursor-zoom-in overflow-hidden rounded-lg bg-tinta text-white">
+              <img src={urlFotoPequena(fotos[i].caminho)} loading="lazy" alt={`${nome}: ${descricao}`} className="aspect-4/5 w-full bg-fundo object-cover" />
+              <span className="block pt-2 pb-1 leading-none font-extrabold" aria-hidden="true">{nome}</span>
+            </button>
+          );
+        })}
+      </div>
+      {fotos.length > 2 && (
+        <Botao tom="discreto" className="mt-1 w-full" onClick={() => setAberta(0)}>Ver as {fotos.length} fotos</Botao>
+      )}
+      {aberta !== null && <TelaCheia fotos={fotos} inicial={aberta} descricao={descricao} aoFechar={() => setAberta(null)} />}
+    </section>
+  );
+}
+
+function Carrossel({ fotos, descricao }: Album) {
   const { ref, atual, ir, aoRolar } = useCarrossel(fotos.length);
   const [aberta, setAberta] = useState<number | null>(null);
   const varias = fotos.length > 1;
@@ -73,6 +107,9 @@ export function Galeria({ fotos, descricao }: { fotos: Foto[]; descricao: string
             </li>
           ))}
         </ul>
+        {fotos[0].depois && (
+          <span className="pointer-events-none absolute top-2 left-2 rounded bg-tinta px-2 pt-1.5 pb-1 text-sm leading-none font-bold text-white">Como ficou</span>
+        )}
         {varias && (
           <>
             <Setas atual={atual} total={fotos.length} ir={ir} className="bg-white text-tinta" />
@@ -155,6 +192,7 @@ function TelaCheia(p: { fotos: Foto[]; inicial: number; descricao: string; aoFec
     >
       <div className="flex items-center justify-between gap-3 pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.5rem,env(safe-area-inset-right))] pb-2 pl-[max(1rem,env(safe-area-inset-left))]">
         <span className="pt-0.5 font-bold" aria-live="polite">
+          {temAsDuas(p.fotos) && (p.fotos[atual].depois ? 'Depois. ' : 'Antes. ')}
           {p.fotos.length > 1 ? `Foto ${atual + 1} de ${p.fotos.length}` : 'Foto'}
         </span>
         <button type="button" onClick={fechar} className="inline-flex min-h-12 items-center gap-1.5 rounded-lg bg-white/15 px-4 pt-0.5 font-bold focus-visible:outline-white">

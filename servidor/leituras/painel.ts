@@ -1,4 +1,4 @@
-import { STATUS_ATIVOS, type Administrador, type Autoria, type ComId, type DetalheAdmin, type Foto, type PedidoBairro, type VisitasDoDia } from '@shared/tipos';
+import { STATUS_ATIVOS, type Administrador, type Autoria, type ComId, type DetalheAdmin, type FotoPendente, type PedidoBairro, type VisitasDoDia } from '@shared/tipos';
 import { exigirCidade, exigirGeral, lerCidade, type Admin, type LinhaCidade } from '../base/acesso';
 import { banco, lista } from '../base/banco';
 import { Erro } from '../base/erro';
@@ -16,10 +16,17 @@ const VISOES: Record<string, [string, unknown[]]> = {
 
 async function lerAutoria(o: Interna): Promise<Autoria> {
   const [fotosPendentes, denuncias] = await Promise.all([
-    banco.linhas<Foto>('SELECT caminho, largura, altura FROM fotos WHERE ocorrencia_id = ? AND aprovada = 0 ORDER BY em', [o.id]),
+    banco.linhas<Record<keyof FotoPendente, never>>(
+      'SELECT caminho, largura, altura, depois, uid IS NOT NULL temAutor FROM fotos WHERE ocorrencia_id = ? AND aprovada = 0 ORDER BY depois, em',
+      [o.id],
+    ),
     banco.linhas<{ motivo: string; em: number }>('SELECT motivo, em FROM denuncias WHERE ocorrencia_id = ? ORDER BY em', [o.id]),
   ]);
-  return { temAutor: Boolean(o.autorUid), fotosPendentes, denuncias };
+  return {
+    temAutor: Boolean(o.autorUid),
+    fotosPendentes: fotosPendentes.map((f) => ({ ...f, depois: Boolean(f.depois), temAutor: Boolean(f.temAutor) })),
+    denuncias,
+  };
 }
 
 type Leitura = (cidadeId: string, consulta: URLSearchParams, admin: Admin) => Promise<unknown>;

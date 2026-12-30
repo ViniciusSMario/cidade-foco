@@ -93,6 +93,33 @@ export function contarPorBairro(itens: Ocorrencia[]) {
     .sort((a, b) => b.total - a.total || a.bairro.localeCompare(b.bairro, 'pt-BR'));
 }
 
+/** Os números da imagem para as redes. Só contas: nada aponta para um relato. */
+export interface Balanco {
+  registrados: number;
+  /** Dentro do período, mesmo os registrados antes. */
+  resolvidos: number;
+  /** Até a hora em que o relatório foi feito. */
+  abertos: number;
+  /** De todos os que existiram no período, novos ou vindos de antes. */
+  categorias: { categoria: CategoriaId; total: number }[];
+  bairros: { bairro: string; total: number }[];
+}
+export function resumirBalanco(r: Relatorio, categorias: CategoriaId[]): Balanco {
+  const { inicio, fim } = limitesDoPeriodo(r.periodo);
+  const todos = [...r.novas, ...r.anteriores];
+  return {
+    registrados: r.novas.length,
+    resolvidos: todos.filter((o) => o.status === 'resolvida' && o.resolvidaEm !== null && o.resolvidaEm >= inicio && o.resolvidaEm < fim).length,
+    abertos: contar(todos).abertas,
+    categorias: contarPorCategoria(todos, categorias).flatMap(({ categoria, total }) => (total ? [{ categoria, total }] : [])),
+    bairros: contarPorBairro(todos).map(({ bairro, total }) => ({ bairro, total })),
+  };
+}
+export const FORMATOS = { feed: { nome: 'Feed', altura: 1350 }, story: { nome: 'Stories e status', altura: 1920 } } as const;
+export type Formato = keyof typeof FORMATOS;
+export const ehFormato = (v: unknown): v is Formato => typeof v === 'string' && Object.hasOwn(FORMATOS, v);
+export const nomeDaImagem = (cidadeId: string, p: Periodo, f: Formato) => `balanco-${cidadeId}-${p.de}-a-${p.ate}-${f}.png`;
+
 /** Quando saiu do mapa. null = continua aberta. */
 export const fechadaEm = (o: Ocorrencia): Instante | null => (STATUS_ATIVOS.includes(o.status) ? null : (o.resolvidaEm ?? o.atualizadaEm));
 /** Dias completos entre o registro e o fechamento, ou até agora. */

@@ -5,7 +5,7 @@ import { haQuanto, useAgora } from '@/app/tempo';
 import { SeloStatus } from '@/componentes/basicos';
 import { Losango } from '@/componentes/simbolos';
 
-export function ListaOcorrencias({ itens }: { itens: ComId<Ocorrencia>[] }) {
+export function ListaOcorrencias({ itens, nota }: { itens: ComId<Ocorrencia>[]; nota?: (o: ComId<Ocorrencia>) => string }) {
   const agora = useAgora();
   const [params] = useSearchParams();
   const busca = params.toString();
@@ -25,6 +25,7 @@ export function ListaOcorrencias({ itens }: { itens: ComId<Ocorrencia>[] }) {
                 <span className="block text-sm text-tinta-2">
                   {tituloOcorrencia(o)}, {plural(o.relatos, 'relato', 'relatos')}, {haQuanto(o.resolvidaEm ?? o.ultimoRelatoEm, agora)}
                 </span>
+                {nota && <span className="block text-sm font-semibold">{nota(o)}</span>}
               </span>
               {o.status !== 'aberta' && <SeloStatus oc={o} />}
             </Link>
