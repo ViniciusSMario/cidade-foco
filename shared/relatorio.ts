@@ -117,7 +117,6 @@ export function resumirBalanco(r: Relatorio, categorias: CategoriaId[]): Balanco
 }
 export const FORMATOS = { feed: { nome: 'Feed', altura: 1350 }, story: { nome: 'Stories e status', altura: 1920 } } as const;
 export type Formato = keyof typeof FORMATOS;
-export const ehFormato = (v: unknown): v is Formato => typeof v === 'string' && Object.hasOwn(FORMATOS, v);
 export const nomeDaImagem = (cidadeId: string, p: Periodo, f: Formato) => `balanco-${cidadeId}-${p.de}-a-${p.ate}-${f}.png`;
 
 /** Quando saiu do mapa. null = continua aberta. */
@@ -126,6 +125,12 @@ export const fechadaEm = (o: Ocorrencia): Instante | null => (STATUS_ATIVOS.incl
 export const diasAberta = (o: Ocorrencia, agora: Instante) => Math.max(0, Math.floor(((fechadaEm(o) ?? agora) - o.criadaEm) / DIA_MS));
 
 export const linkDoMapa = (o: Ocorrencia) => `https://www.google.com/maps?q=${o.local.lat},${o.local.lng}`;
+/** O que o painel baixa de um período. */
+export const ARQUIVOS = ['pdf', 'pdf-sem-fotos', 'planilha', 'feed', 'story'] as const;
+export type Arquivo = (typeof ARQUIVOS)[number];
+export const ehArquivo = (v: string): v is Arquivo => (ARQUIVOS as readonly string[]).includes(v);
+/** Tudo no caminho, sem "?" e sem terminação: no site, o pedido de um ".png" chega ao servidor sem o que vem depois do "?". */
+export const caminhoDoArquivo = (cidadeId: string, p: Periodo, qual: Arquivo) => `/api/painel/${cidadeId}/arquivos/${p.tipo}/${p.de}/${qual}`;
 export const nomeDoArquivo = (cidadeId: string, p: Periodo, final: 'pdf' | 'xlsx') => `relatorio-${cidadeId}-${p.de}-a-${p.ate}.${final}`;
 
 const fDia = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' });

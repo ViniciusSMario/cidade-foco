@@ -1,6 +1,6 @@
 import { Share } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { FORMATOS, nomeDaImagem, resumirBalanco, type Formato, type Relatorio } from '@shared/relatorio';
+import { FORMATOS, caminhoDoArquivo, nomeDaImagem, resumirBalanco, type Formato, type Relatorio } from '@shared/relatorio';
 import { useAvisar } from '@/componentes/Avisador';
 import { Botao, Espera, Recado } from '@/componentes/basicos';
 import { buscarArquivo, entregar } from '@/servidor/arquivo';
@@ -8,7 +8,7 @@ import { mensagemErro } from '@/servidor/pedir';
 import { useCidadeAdmin } from './Admin';
 
 /** A prévia já é o arquivo final. Por isso o menu de compartilhar abre no primeiro toque. */
-export function ImagemDoBalanco({ r, consulta }: { r: Relatorio; consulta: string }) {
+export function ImagemDoBalanco({ r }: { r: Relatorio }) {
   const { cidade } = useCidadeAdmin();
   const avisar = useAvisar();
   const [formato, setFormato] = useState<Formato>('feed');
@@ -17,12 +17,13 @@ export function ImagemDoBalanco({ r, consulta }: { r: Relatorio; consulta: strin
   // O relatório é renovado a cada minuto; a imagem, só quando um número muda
   const contas = JSON.stringify(resumirBalanco(r, cidade.categorias));
   const nome = nomeDaImagem(cidade.id, r.periodo, formato);
+  const caminho = caminhoDoArquivo(cidade.id, r.periodo, formato);
 
   useEffect(() => {
     let vale = true;
     let url = '';
     setErro('');
-    buscarArquivo(`/api/painel/${cidade.id}/balanco.png?${consulta}&formato=${formato}`, nome).then(
+    buscarArquivo(caminho, nome).then(
       (arquivo) => {
         if (!vale) return;
         url = URL.createObjectURL(arquivo);
@@ -35,7 +36,7 @@ export function ImagemDoBalanco({ r, consulta }: { r: Relatorio; consulta: strin
       setImagem(null);
       if (url) URL.revokeObjectURL(url);
     };
-  }, [cidade.id, consulta, formato, nome, contas]);
+  }, [caminho, nome, contas]);
 
   const enviar = async () => {
     if (!imagem) return;

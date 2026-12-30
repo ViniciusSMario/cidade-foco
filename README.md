@@ -99,6 +99,7 @@ Em **Relatórios**, no painel: semana (segunda a domingo), quinzena (1 a 15 e 16
 - As ocultas pela moderação ficam de fora, e nada diz quem relatou.
 - O PDF leva até 240 fotos, só as aprovadas; o resto fica no link de cada ocorrência.
 - **Imagem para postar**, no mesmo lugar: os números do período, os tipos e os bairros com mais problemas, em formato de feed (1080 x 1350) ou de stories (1080 x 1920). Só somas. "Resolvidos" são os do período, mesmo os registrados antes; tipos e bairros contam também os que já estavam abertos. O desenho está em `servidor/paginas/balanco.ts`.
+- **O endereço dos arquivos não usa `?` nem termina em `.png`** (`caminhoDoArquivo`): no site, a rede da hospedagem trata imagens à parte, e o pedido chegava ao servidor sem o que vinha depois do `?`. Vale para qualquer endereço novo de imagem.
 - As contas estão em `shared/relatorio.ts` e os arquivos em `servidor/relatorio/`. O que o morador escreveu entra na planilha como texto, nunca como fórmula.
 
 ### Avisos e visitas, só para a administração

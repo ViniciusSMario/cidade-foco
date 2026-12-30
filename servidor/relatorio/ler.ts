@@ -1,5 +1,4 @@
 import { CATEGORIAS } from '@shared/categorias';
-import { diaBrasilia } from '@shared/regras';
 import { ehDia, ehPeriodo, limitesDoPeriodo, periodoDe, type Relatorio } from '@shared/relatorio';
 import { STATUS_ATIVOS, type ComId, type Ocorrencia } from '@shared/tipos';
 import { Erro } from '../base/erro';
@@ -12,10 +11,8 @@ const porAssunto = (a: ComId<Ocorrencia>, b: ComId<Ocorrencia>) =>
   CATEGORIAS[a.categoria].ordem - CATEGORIAS[b.categoria].ordem || a.criadaEm - b.criadaEm;
 
 /** Relatos fora do ar (ocultos pela moderação) não entram: podem ser falsos ou expor alguém. */
-export async function lerRelatorio(cidadeId: string, consulta: URLSearchParams): Promise<Relatorio> {
-  const tipo = consulta.get('tipo');
+export async function lerRelatorio(cidadeId: string, tipo: string | null, dia: string): Promise<Relatorio> {
   const geradoEm = Date.now();
-  const dia = consulta.get('dia') ?? diaBrasilia(geradoEm);
   if (!ehPeriodo(tipo) || !ehDia(dia)) throw new Erro('dados-invalidos', 'Escolha o período do relatório.');
   const periodo = periodoDe(tipo, dia);
   const { inicio, fim } = limitesDoPeriodo(periodo);

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Confirmacao, DetalheOcorrencia, EuNoPainel } from '@shared/tipos';
-import { ehFormato, nomeDaImagem, nomeDoArquivo, resumirBalanco } from '@shared/relatorio';
+import { ehArquivo, nomeDaImagem, nomeDoArquivo, resumirBalanco } from '@shared/relatorio';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { DURACAO_SESSAO_S, adminDaSessao, definirSenha, entrar, fecharSessao, primeiroAcesso } from './acoes/conta';
 import { enviarFoto, enviarFotoDoPainel } from './acoes/fotos';
@@ -231,32 +231,19 @@ export function criarApp(p: { pastaSite: string; pronto: () => boolean }) {
       banco: v?.v, pastaFotos: config.pastaFotos, ligadoHaMin: Math.round(process.uptime() / 60), memoriaMb: Math.round(process.memoryUsage().rss / 1048576),
     });
   });
-  /** O relatório em arquivo, para guardar ou enviar. */
-  app.get('/api/painel/:cidade/relatorio.:final', async (req, res) => {
-    const { cidade: id, final } = req.params;
-    exigirCidade(await exigirAdmin(req), id);
-    const cidade = await buscarCidade(id);
-    if (!cidade || (final !== 'pdf' && final !== 'xlsx')) throw new Erro('nao-encontrado', 'Página não encontrada.');
-    const consulta = new URL(req.originalUrl, 'http://x').searchParams;
-    const r = await lerRelatorio(id, consulta);
-    const arquivo = final === 'pdf' ? await umPorVez(() => pdfDoRelatorio(r, cidade, consulta.get('fotos') !== '0')) : planilhaDoRelatorio(r, cidade);
-    res
-      .type(final === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-      .set('Content-Disposition', `attachment; filename="${nomeDoArquivo(id, r.periodo, final)}"`)
-      .end(arquivo);
-  });
-  /** O resumo do período em imagem, para postar. */
-  app.get('/api/painel/:cidade/balanco.png', async (req, res) => {
-    const id = req.params.cidade;
+  /** O relatório em arquivo, para guardar ou enviar, e o balanço em imagem, para postar. */
+  app.get('/api/painel/:cidade/arquivos/:tipo/:dia/:qual', async (req, res) => {
+    const { cidade: id, tipo, dia, qual } = req.params;
+    if (!ehArquivo(qual)) throw new Erro('nao-encontrado', 'Página não encontrada.');
     exigirCidade(await exigirAdmin(req), id);
     const cidade = await buscarCidade(id);
     if (!cidade) throw new Erro('nao-encontrado', 'Página não encontrada.');
-    const consulta = new URL(req.originalUrl, 'http://x').searchParams;
-    const formato = consulta.get('formato');
-    if (!ehFormato(formato)) throw new Erro('dados-invalidos', 'Escolha o formato da imagem.');
-    const r = await lerRelatorio(id, consulta);
-    const png = await umPorVez(async () => pngDoSvg(svgBalanco(resumirBalanco(r, cidade.categorias), r, cidade, formato)));
-    res.type('image/png').set('Content-Disposition', `inline; filename="${nomeDaImagem(id, r.periodo, formato)}"`).end(png);
+    const r = await lerRelatorio(id, tipo, dia);
+    const enviar = (mime: string, nome: string, corpo: Buffer) => void res.type(mime).set('Content-Disposition', `attachment; filename="${nome}"`).end(corpo);
+    if (qual === 'planilha') return enviar('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', nomeDoArquivo(id, r.periodo, 'xlsx'), planilhaDoRelatorio(r, cidade));
+    if (qual === 'feed' || qual === 'story')
+      return enviar('image/png', nomeDaImagem(id, r.periodo, qual), await umPorVez(async () => pngDoSvg(svgBalanco(resumirBalanco(r, cidade.categorias), r, cidade, qual))));
+    enviar('application/pdf', nomeDoArquivo(id, r.periodo, 'pdf'), await umPorVez(() => pdfDoRelatorio(r, cidade, qual === 'pdf')));
   });
   app.get('/api/painel/:cidade/:nome', async (req, res) => {
     const consulta = new URL(req.originalUrl, 'http://x').searchParams;

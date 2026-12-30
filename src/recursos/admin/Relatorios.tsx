@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { CATEGORIAS } from '@shared/categorias';
 import { diaBrasilia } from '@shared/regras';
 import {
-  PERIODOS, contar, contarPorBairro, contarPorCategoria, limitesDoPeriodo, noDia, nomeDoArquivo, nomeDoPeriodo, periodoAnterior, periodoDe, periodoSeguinte,
+  PERIODOS, caminhoDoArquivo, contar, contarPorBairro, contarPorCategoria, limitesDoPeriodo, noDia, nomeDoArquivo, nomeDoPeriodo, periodoAnterior, periodoDe, periodoSeguinte,
   situacao, type Conta, type Relatorio, type TipoPeriodo,
 } from '@shared/relatorio';
 import { plural, tituloOcorrencia } from '@shared/texto';
@@ -68,7 +68,7 @@ export function Relatorios() {
         <div className="mt-5"><Vazio titulo="Nada neste período">Nenhuma ocorrência foi registrada nem estava aberta nestes dias.</Vazio></div>
       ) : (
         <>
-          <Arquivos key={`${periodo.tipo}${periodo.de}`} r={r} consulta={consulta} nome={(final) => nomeDoArquivo(cidade.id, periodo, final)} />
+          <Arquivos key={`${periodo.tipo}${periodo.de}`} r={r} nome={(final) => nomeDoArquivo(cidade.id, periodo, final)} />
           <Balanco r={r} />
         </>
       )}
@@ -77,7 +77,7 @@ export function Relatorios() {
 }
 
 type Final = 'pdf' | 'xlsx';
-function Arquivos({ r, consulta, nome }: { r: Relatorio; consulta: string; nome: (f: Final) => string }) {
+function Arquivos({ r, nome }: { r: Relatorio; nome: (f: Final) => string }) {
   const { cidade } = useCidadeAdmin();
   const avisar = useAvisar();
   const [comFotos, setComFotos] = useState(true);
@@ -105,7 +105,8 @@ function Arquivos({ r, consulta, nome }: { r: Relatorio; consulta: string; nome:
   const fazer = (final: Final) => {
     setFazendo(final);
     setPronto(null);
-    void tentar(async () => dar(await buscarArquivo(`/api/painel/${cidade.id}/relatorio.${final}?${consulta}&fotos=${comFotos ? 1 : 0}`, nome(final))));
+    const qual = final === 'xlsx' ? 'planilha' : comFotos ? 'pdf' : 'pdf-sem-fotos';
+    void tentar(async () => dar(await buscarArquivo(caminhoDoArquivo(cidade.id, r.periodo, qual), nome(final))));
   };
   return (
     <section className="mt-5 rounded-lg bg-fundo p-4" aria-label="Arquivos para enviar">
@@ -133,7 +134,7 @@ function Arquivos({ r, consulta, nome }: { r: Relatorio; consulta: string; nome:
       <Botao className="mt-1 w-full sm:w-auto" aria-expanded={vendoImagem} onClick={() => setVendoImagem((v) => !v)}>
         <Image className="size-5" aria-hidden="true" /> {vendoImagem ? 'Fechar a imagem' : 'Imagem para postar'}
       </Botao>
-      {vendoImagem && <ImagemDoBalanco r={r} consulta={consulta} />}
+      {vendoImagem && <ImagemDoBalanco r={r} />}
     </section>
   );
 }

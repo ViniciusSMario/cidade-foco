@@ -2,7 +2,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { diaBrasilia } from '../../shared/regras';
-import { limitesDoPeriodo, periodoAnterior, periodoDe, type Relatorio } from '../../shared/relatorio';
+import { ARQUIVOS, caminhoDoArquivo, limitesDoPeriodo, periodoAnterior, periodoDe, type Arquivo, type Relatorio } from '../../shared/relatorio';
 import { CENTRO, banco, criarCidade, erro, fecharTudo, pessoa, type Pessoa } from './apoio';
 
 const C = 'cidade-relatorio';
@@ -65,20 +65,19 @@ describe('relatório', () => {
     expect((await ler(admin, '2090-01-01')).novas).toEqual([]);
   });
   it('sai em PDF, com e sem fotos, e em planilha', async () => {
-    const baixar = async (final: string) => {
-      const r = await admin.pedir(`/api/painel/${C}/relatorio.${final}`);
+    const baixar = async (qual: Arquivo) => {
+      const r = await admin.pedir(caminhoDoArquivo(C, semana, qual));
       expect(r.status).toBe(200);
       expect(r.headers.get('cache-control')).toBe('no-store');
       return { tipo: r.headers.get('content-type'), nome: r.headers.get('content-disposition'), corpo: Buffer.from(await r.arrayBuffer()) };
     };
-    const consulta = `?tipo=semana&dia=${semana.de}`;
-    const com = await baixar(`pdf${consulta}`);
+    const com = await baixar('pdf');
     expect(com).toMatchObject({ tipo: 'application/pdf', nome: `attachment; filename="relatorio-${C}-${semana.de}-a-${semana.ate}.pdf"` });
     expect(com.corpo.subarray(0, 5).toString()).toBe('%PDF-');
     const imagens = (b: Buffer) => [...b.toString('latin1').matchAll(/\/Filter \/DCTDecode/g)].length;
-    expect([imagens(com.corpo), imagens((await baixar(`pdf${consulta}&fotos=0`)).corpo)]).toEqual([2, 0]);
+    expect([imagens(com.corpo), imagens((await baixar('pdf-sem-fotos')).corpo)]).toEqual([2, 0]);
 
-    const xlsx = await baixar(`xlsx${consulta}`);
+    const xlsx = await baixar('planilha');
     expect(xlsx.tipo).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     const folha = strFromU8(unzipSync(xlsx.corpo)['xl/worksheets/sheet2.xml']);
     expect(folha).toContain('primeiro-minuto');
@@ -86,24 +85,24 @@ describe('relatório', () => {
   });
   it('vira imagem para postar, nos dois formatos', async () => {
     for (const [formato, height] of [['feed', 1350], ['story', 1920]] as const) {
-      const r = await admin.pedir(`/api/painel/${C}/balanco.png?tipo=semana&dia=${semana.de}&formato=${formato}`);
+      const r = await admin.pedir(caminhoDoArquivo(C, semana, formato));
       expect([r.status, r.headers.get('content-type'), r.headers.get('cache-control')]).toEqual([200, 'image/png', 'no-store']);
       expect(await sharp(Buffer.from(await r.arrayBuffer())).metadata()).toMatchObject({ format: 'png', width: 1080, height });
     }
-    const caminho = `/api/painel/${C}/balanco.png?tipo=semana&dia=${semana.de}`;
-    await expect(admin.ler(caminho)).rejects.toEqual(erro('dados-invalidos'));
-    await expect(admin.ler(`${caminho}&formato=constructor`)).rejects.toEqual(erro('dados-invalidos'));
-    await expect(morador.ler(`${caminho}&formato=feed`)).rejects.toEqual(erro('sem-sessao'));
-    await expect(deFora.ler(`${caminho}&formato=feed`)).rejects.toEqual(erro('sem-permissao'));
+  });
+  it('o endereço dos arquivos não depende de "?" nem termina como imagem', () => {
+    // No site, a rede da hospedagem trata ".png" à parte e entrega o pedido sem o que vem depois do "?"
+    for (const a of ARQUIVOS) expect(caminhoDoArquivo(C, semana, a)).toMatch(/^[a-z0-9/-]+$/);
   });
   it('só para quem administra a cidade, e só com período válido', async () => {
-    for (const f of ['relatorio', 'relatorio.pdf', 'relatorio.xlsx']) {
-      const caminho = `/api/painel/${C}/${f}?tipo=semana&dia=${semana.de}`;
-      await expect(morador.ler(caminho)).rejects.toEqual(erro('sem-sessao'));
-      await expect(deFora.ler(caminho)).rejects.toEqual(erro('sem-permissao'));
-      await expect(admin.ler(`/api/painel/${C}/${f}?tipo=ano&dia=${semana.de}`)).rejects.toEqual(erro('dados-invalidos'));
-      await expect(admin.ler(`/api/painel/${C}/${f}?tipo=mes&dia=2026-02-31`)).rejects.toEqual(erro('dados-invalidos'));
+    const caminhos = [(tipo: string, dia: string) => `/api/painel/${C}/relatorio?tipo=${tipo}&dia=${dia}`];
+    for (const a of ARQUIVOS) caminhos.push((tipo, dia) => `/api/painel/${C}/arquivos/${tipo}/${dia}/${a}`);
+    for (const c of caminhos) {
+      await expect(morador.ler(c('semana', semana.de))).rejects.toEqual(erro('sem-sessao'));
+      await expect(deFora.ler(c('semana', semana.de))).rejects.toEqual(erro('sem-permissao'));
+      await expect(admin.ler(c('ano', semana.de))).rejects.toEqual(erro('dados-invalidos'));
+      await expect(admin.ler(c('mes', '2026-02-31'))).rejects.toEqual(erro('dados-invalidos'));
     }
-    await expect(admin.ler(`/api/painel/${C}/relatorio.exe?tipo=mes`)).rejects.toEqual(erro('nao-encontrado'));
+    for (const a of ['exe', 'constructor']) await expect(admin.ler(`/api/painel/${C}/arquivos/mes/${semana.de}/${a}`)).rejects.toEqual(erro('nao-encontrado'));
   });
 });
